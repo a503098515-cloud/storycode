@@ -3,7 +3,7 @@
 // Code editor + submit for one level. When the level has challengeTests, the
 // player can run them, and submit runs them first to compute isPassed.
 // Behavior: docs/specs/levels/coding-challenge.md
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChallengeTests, type ChallengeTestsInput, type RunResult } from "@project/domain/challenge";
 import { CodeEditor } from "@/components/CodeEditor";
 import { TestResults } from "@/components/TestResults";
@@ -33,6 +33,15 @@ export function SubmissionForm({ levelId, challenge, starterCode, challengeTests
   const [assistMode, setAssistMode] = useState<"hint" | "explain" | null>(null);
   const [assistAnswer, setAssistAnswer] = useState<string | null>(null);
   const [assistError, setAssistError] = useState<string | null>(null);
+  const [useLightweightModel, setUseLightweightModel] = useState(false);
+
+  useEffect(() => {
+    try {
+      setUseLightweightModel(window.localStorage.getItem("storycode.ollama.usePhi4Mini") === "true");
+    } catch {
+      // Storage is optional; the in-memory preference still works.
+    }
+  }, []);
 
   // null = this level has no tests; "invalid" = the stored tests are malformed.
   const tests = useMemo<ChallengeTestsInput | "invalid" | null>(() => {
@@ -86,6 +95,7 @@ export function SubmissionForm({ levelId, challenge, starterCode, challengeTests
           challenge: challenge ?? "Explain this coding challenge.",
           code: codeSubmitted,
           results,
+          useLightweightModel,
         }),
       });
       const data = await response.json().catch(() => null);
@@ -233,9 +243,26 @@ export function SubmissionForm({ levelId, challenge, starterCode, challengeTests
                   <h3 id={`ai-help-${levelId}`} className="text-xs font-semibold text-neutral-700">
                     Optional AI help
                   </h3>
-                  <p className="text-[11px] text-neutral-500">Uses your local Ollama Mistral model.</p>
+                  <p className="text-[11px] text-neutral-500">Default: Mistral. Phi-4 mini is the lighter option.</p>
                 </div>
                 <div className="flex gap-2">
+                  <label className="inline-flex items-center gap-2 text-xs text-neutral-700">
+                    <input
+                      type="checkbox"
+                      checked={useLightweightModel}
+                      onChange={(event) => {
+                        const enabled = event.target.checked;
+                        setUseLightweightModel(enabled);
+                        try {
+                          window.localStorage.setItem("storycode.ollama.usePhi4Mini", String(enabled));
+                        } catch {
+                          // Storage is optional; the in-memory preference still works.
+                        }
+                      }}
+                      className="size-4 accent-indigo-700"
+                    />
+                    Use Phi-4 mini (lighter)
+                  </label>
                   <button
                     type="button"
                     onClick={() => handleAssist(result.passed ? "explain" : "hint")}

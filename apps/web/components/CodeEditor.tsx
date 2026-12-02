@@ -18,7 +18,7 @@ interface CodeEditorProps {
 }
 
 const theme = EditorView.theme({
-  "&": { fontSize: "13px", backgroundColor: "#fff" },
+  "&": { fontSize: "13px", backgroundColor: "#fffaf0" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
     minHeight: "9rem",

@@ -62,6 +62,21 @@ describe("TestResults", () => {
 });
 
 describe("SubmissionForm test feedback", () => {
+  it("sends the lightweight model preference with AI assistance", async () => {
+    vi.mocked(runInWorker).mockResolvedValue(oneOfThree);
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ answer: "Try another input." }) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SubmissionForm levelId="lvl1" starterCode="function greet() {}" challengeTests={greetTests} />);
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Run tests" })));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Use Phi-4 mini (lighter)" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Small nudge" })));
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ useLightweightModel: true });
+    expect(screen.getByText("Try another input.")).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
   it("keeps focus on Run tests while running, then announces the result", async () => {
     let finish!: (r: RunResult) => void;
     vi.mocked(runInWorker).mockReturnValue(new Promise((resolve) => (finish = resolve)));
