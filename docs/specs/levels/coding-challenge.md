@@ -25,9 +25,14 @@ real code editor, and unit tests show which inputs give the expected output.
 - `apps/web/components/CodeEditor.tsx` — the CodeMirror editor
 - `apps/web/components/SubmissionForm.tsx` — editor, Run tests, submit
 - `apps/web/components/TestResults.tsx` — the live-region summary and per-case results
-- `apps/migrate/src/seed.ts` — level 1's story, starter code, and tests
+- `apps/migrate/src/seed.ts` — seeded levels' stories, starter code, and tests
 
 ## Behavior
+
+- The seed includes a second beginner level, "The Coin Counter", which asks
+  players to add two numbers and provides automated test cases.
+- The seed includes a third beginner level, "Even Steps", which asks players
+  to determine whether an integer is even and provides automated test cases.
 
 - A level's `challengeTests` is either `null` or
   `{ functionName, cases: [{ args, expected }] }`, with 1–50 cases.
@@ -101,6 +106,9 @@ stateDiagram-v2
 ## Examples
 
 Level 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
+Level 2 asks for `add(a, b)` that returns the sum of two numbers.
+Level 3 asks for `isEven(number)` and tests zero, positive even and odd
+numbers, and a negative even number.
 
 | State / input | Behavior |
 |---|---|
@@ -110,7 +118,8 @@ Level 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
 | `function greet(n) {` (syntax error) | every case fails with the syntax error message |
 | Code defines `hello`, not `greet` | every case fails: "`greet` is not defined as a function" |
 | `function greet() { while (true) {} }` | stopped after 2 s; every case fails as "took too long" |
-| Level 2 (no `challengeTests`) | editor only, no Run tests; submit stores `isPassed: false` |
+| `function add(a, b) { return a + b; }` on level 2 | 3/3 pass |
+| `function isEven(n) { return n % 2 === 0; }` on level 3 | 4/4 pass |
 | Expected `[1, 2]`, actual `[1, 2]` | passes (deep equality, not `===`) |
 
 ## Verify
@@ -125,6 +134,12 @@ Level 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
   `while(true){}` (stopped at 2 s, page stays responsive). Submit the
   passing solution and check that `GET /api/submissions` shows
   `isPassed: true`.
+- On level 2, run `function add(a, b) { return a + b; }` and verify all
+  three tests pass; run `function add(a, b) { return a - b; }` and verify
+  the failing cases are identified.
+- On level 3, run `function isEven(n) { return n % 2 === 0; }` and verify
+  all four tests pass; run `function isEven(n) { return n > 0; }` and verify
+  the failing cases are identified.
 - Keyboard drill: Tab into the editor, type, then Tab out to Run tests.
   Press Enter: focus stays on Run tests while the tests run.
 - Screen-reader drill (VoiceOver or NVDA): Run tests announces "Running
@@ -165,7 +180,7 @@ Level 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
 - Moving the player to the next level after a pass: progress is set by hand
   (see [progress.md](../progress/progress.md)).
 - Capturing `console.log` output, languages other than JavaScript, and tests
-  or starter code for levels after level 1.
+  or starter code for levels after level 3.
 - Storing submissions: see [submissions.md](../submissions/submissions.md).
 - Cloud-hosted model providers, automatic code changes, and AI help before a
   test run.
