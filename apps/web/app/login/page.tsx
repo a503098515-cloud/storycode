@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
+import { StoryCodeLogo } from "@/components/StoryCodeLogo";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -43,6 +45,15 @@ export default function LoginPage() {
   return (
     <main className="space-y-8">
       <header>
+        <StoryCodeLogo className="mb-4 inline-block text-3xl font-bold text-neutral-900" />
+        <Image
+          src="/images/forest.jpg"
+          alt="Sunlight filtering through a storybook forest"
+          width={2940}
+          height={1960}
+          priority
+          className="mb-5 h-32 w-full rounded-md object-cover object-center sm:h-40"
+        />
         <h1 className="text-2xl font-bold">Sign Up / Login</h1>
         <p className="text-sm text-neutral-500">
           Enter your username and password. Your account is created the first time you sign in.
@@ -104,9 +115,6 @@ export default function LoginPage() {
         </a>
       </div>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      <p className="rounded-lg border border-dashed border-amber-300 bg-amber-50 p-4 text-sm text-amber-800">
-        New username? Your account will be created on your first sign-in.
-      </p>
     </main>
   );
 }

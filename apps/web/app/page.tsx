@@ -4,6 +4,7 @@
 import { currentUserId } from "@project/auth";
 import { getUser, listLevels, listSubmissions } from "@project/domain";
 import { SignOutButton } from "@/components/SignOutButton";
+import { StoryCodeLogo } from "@/components/StoryCodeLogo";
 import Link from "next/link";
 import { ProgressForm } from "@/components/ProgressForm";
 import { LevelList } from "@/components/LevelList";
@@ -23,9 +24,7 @@ export default async function Home() {
   return (
     <main className="space-y-8">
        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-5">
-  <Link href="/" className="text-xl font-bold tracking-tight text-neutral-900">
-    Story<span className="text-indigo-600">Code</span>
-  </Link>
+  <StoryCodeLogo className="text-xl font-bold tracking-tight text-neutral-900" />
   <nav aria-label="Account" className="flex items-center gap-3">
     <span className="hidden text-sm text-neutral-500 sm:inline">
       Signed in as {user.username ?? user.email ?? user.name}

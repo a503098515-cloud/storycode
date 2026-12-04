@@ -44,11 +44,13 @@ export async function POST(req: Request) {
 
   const input = body as Record<string, unknown>;
   const mode = input.mode;
+  const useLightweightModel = input.useLightweightModel;
   const results = typeof input.results === "string" ? input.results : "";
   const resultLines = results.split("\n").map((line) => line.trim()).filter(Boolean);
   const allTestsPassed = resultLines.length > 0 && resultLines.every((line) => /^Test \d+: passed$/.test(line));
   if (
     (mode !== "hint" && mode !== "explain") ||
+    (useLightweightModel !== undefined && typeof useLightweightModel !== "boolean") ||
     !isString(input.challenge) ||
     !isString(input.code) ||
     !isString(input.results) ||
@@ -61,7 +63,7 @@ export async function POST(req: Request) {
   }
 
   const baseUrl = process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434";
-  const model = process.env.OLLAMA_MODEL ?? "mistral";
+  const model = useLightweightModel === true ? "phi4-mini" : process.env.OLLAMA_MODEL ?? "mistral";
 
   try {
     const response = await fetch(`${baseUrl.replace(/\/$/, "")}/api/generate`, {
@@ -79,7 +81,7 @@ export async function POST(req: Request) {
     if (!response.ok) {
       log.warn({ userId, model, status: response.status }, "Ollama request failed");
       return Response.json(
-        { error: { code: "OLLAMA_UNAVAILABLE", message: "Ollama is unavailable. Check that it is running with the Mistral model." } },
+        { error: { code: "OLLAMA_UNAVAILABLE", message: "Ollama is unavailable. Check that it is running and the selected model is installed." } },
         { status: 503 },
       );
     }
@@ -97,7 +99,7 @@ export async function POST(req: Request) {
   } catch (err) {
     log.warn({ err, userId, model }, "Could not reach Ollama");
     return Response.json(
-      { error: { code: "OLLAMA_UNAVAILABLE", message: "Ollama is unavailable. Check that it is running with the Mistral model." } },
+      { error: { code: "OLLAMA_UNAVAILABLE", message: "Ollama is unavailable. Check that it is running and the selected model is installed." } },
       { status: 503 },
     );
   }
