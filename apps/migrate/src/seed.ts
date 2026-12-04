@@ -23,7 +23,41 @@ const LEVELS = [
     },
     order: 1,
   },
-  { title: "The Next Step", storyText: "The path continues with a new constraint.", codingChallenge: "Explain your approach in code.", order: 2 },
+  {
+    title: "The Coin Counter",
+    storyText:
+      "A shopkeeper needs help counting coins from two small purses before the travelers continue their journey.",
+    codingChallenge:
+      "Write a function add(a, b) that returns the sum of two numbers.",
+    starterCode: "function add(a, b) {\n  // your code here\n}\n",
+    challengeTests: {
+      functionName: "add",
+      cases: [
+        { args: [2, 3], expected: 5 },
+        { args: [-2, 5], expected: 3 },
+        { args: [0, 0], expected: 0 },
+      ],
+    },
+    order: 2,
+  },
+  {
+    title: "Even Steps",
+    storyText:
+      "A quiet bridge marks safe stones with even numbers. Help the travelers decide which stones are safe.",
+    codingChallenge:
+      "Write a function isEven(number) that returns true when number is even and false otherwise.",
+    starterCode: "function isEven(number) {\n  // your code here\n}\n",
+    challengeTests: {
+      functionName: "isEven",
+      cases: [
+        { args: [0], expected: true },
+        { args: [2], expected: true },
+        { args: [3], expected: false },
+        { args: [-4], expected: true },
+      ],
+    },
+    order: 3,
+  },
 ];
 
 async function main() {
