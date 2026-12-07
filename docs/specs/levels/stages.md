@@ -14,7 +14,8 @@ that move that part of the story forward, so passing one opens the next.
 ## Where it lives
 
 - `packages/db/prisma/migrations/0004_level_stages.sql`: the `Stage` and
-  `StageCompletion` tables and `Submission.stageId`. It also moves each
+  `StageCompletion` tables, `Submission.stageId`, `Submission.language`
+  and `User.language`. It also moves each
   level's starter code and tests onto its first stage.
 - `packages/db/prisma/schema.prisma`: `Stage`, `StageCompletion`
 - `packages/domain/src/queries/stages.ts`: `listLevelsWithStages(userId)`
@@ -29,13 +30,14 @@ that move that part of the story forward, so passing one opens the next.
   the current stage
 - `apps/web/app/page.tsx`: the "Continue: Level N, Stage M" summary, which
   replaces `ProgressForm`
-- `apps/migrate/src/seed.ts`: the story arc (8 levels × 3 stages)
+- `apps/migrate/src/seed.ts`: the story (8 levels × 3 stages, with intros,
+  endings and starter code in both languages)
 
 ## Behavior
 
 - A **level** has exactly three **stages**, ordered 1–3. Each stage has its
-  own title, story text, challenge text, Python starter code and
-  `challengeTests`. The test shape and grading are described in
+  own title, story intro (`storyText`), story ending (`outroText`),
+  challenge text, starter code for each language, and `challengeTests`. The test shape and grading are described in
   [coding-challenge.md](coding-challenge.md).
 - Each stage has one status for each player:
   - `completed`: the player has a passing submission for it.
@@ -62,6 +64,9 @@ that move that part of the story forward, so passing one opens the next.
   `aria-current="step"`.
 - A player can open a completed stage again to reread the story or practise.
   Locked stages cannot be opened.
+- After a passing submission, the stage's `outroText` appears under the
+  results: what the player's code changed in the story, ending on a hook
+  into the next stage. It is part of the same live-region announcement.
 - After a passing submission, the form announces "Stage complete — Stage
   M is unlocked." (or "Level complete — Level N is unlocked." after stage
   3). The stepper then moves on without a page reload, and focus stays on
@@ -76,6 +81,7 @@ that move that part of the story forward, so passing one opens the next.
 
 | State / input | Behavior |
 |---|---|
+| Passing submit on L1 S1 in JavaScript | same as in Python: progress saved, submission has `language: "javascript"` |
 | New player, `GET /api/levels` | L1 S1 `current`; every other stage `locked` |
 | Passing submit on L1 S1 | 201; L1 S1 `completed`, L1 S2 `current`; announced "Stage complete — Stage 2 is unlocked." |
 | Passing submit on L1 S3 | L2 S1 `current`; `currentLevelId` = level 2; "Level complete — Level 2 is unlocked." |
@@ -86,22 +92,46 @@ that move that part of the story forward, so passing one opens the next.
 | Two tabs pass L1 S1 at the same moment | both 201; one completion row (unique key) |
 | Every stage completed | home page shows "Story complete"; every stage can be opened |
 
-### Story arc (draft for review)
+### Story (draft for review)
 
-The traveler from level 1 has reached the walled city. To reach the
-Library at its center they have to help the people they meet along the way.
-Each level is one district, and each stage is one person's problem.
+**The hook.** Lumen is a city that runs on code: lanterns, bridges and
+market scales all obey small spells written as functions. A creeping
+silence called **the Hush** is erasing those spells one by one, and each
+district goes dark when its last function goes missing. The player is a
+new apprentice "codewright", summoned by a note slipped under the city
+gate. Their guide is **Pip**, a talkative clockwork sparrow who knows
+everyone and is scared of the dark. Their goal is the Library at the
+center of the city, where the first spell was written.
 
-| Level | District | Python idea | Stage 1 | Stage 2 | Stage 3 |
+**The mystery.** Each district hides a clue about who or what is causing
+the Hush. In level 8 the player learns that the Hush is no villain: it's a
+loop the city's first codewright left running in the Library's heart, and
+it never stops. The final stage is breaking that loop.
+
+**How each stage reads:**
+- The intro (`storyText`) is at most three sentences. Someone the player
+  can name needs something, and something is at stake if they don't get it.
+- The function is a thing in the world (the guard's greeting, the bridge's
+  safe-stone check), not an abstract exercise.
+- The ending (`outroText`) shows what the code just fixed ("The lanterns
+  flicker on, one by one…") and ends on a hook: a new problem, a clue or a
+  line from Pip.
+- Finishing a level ends a chapter: the district is restored, and the
+  ending names the next district and why the player has to go there.
+
+| Level | District · who you help | What has gone wrong | Idea | Stage 1 → 2 → 3 | Chapter ending (hook) |
 |---|---|---|---|---|---|
-| 1 | The City Gate | functions, strings | `greet(name)` → `"Hello, Ada!"` | `shout(word)` → `"OPEN!"` | `full_name(first, last)` |
-| 2 | The Coin Counter | numbers, arithmetic | `add(a, b)` | `total_coins(gold, silver)` (gold = 10) | `share(coins, people)` → coins each, rounded down |
-| 3 | Even Steps (the bridge) | `if` / booleans | `is_even(n)` | `is_safe(n)`: even and > 0 | `bigger(a, b)` |
-| 4 | The Lantern Path | `for` loops, `range` | `count_up(n)` → `[1..n]` | `sum_to(n)` | `countdown(n)` → `[n..1]` |
-| 5 | The Scribes' Hall | string methods, loops over text | `count_vowels(text)` | `reverse_word(word)` | `is_palindrome(word)` |
-| 6 | The Market | lists | `total_price(prices)` | `cheapest(prices)` | `in_stock(items, item)` |
-| 7 | The Map Room | dictionaries | `distance(map, place)` with a default of `-1` | `count_letters(word)` → dict | `closest(map)` → name of the smallest |
-| 8 | The Library Vault | putting it together | `vault_digits(code)` → list of ints | `checksum(digits)` | `unlock(code)` → `True` when the checksum is even |
+| 1 | The City Gate · Bram, the gate guard | The gate's greeting spell is gone; it opens for no one | functions, strings | `greet(name)` → `shout(word)` → `full_name(first, last)` | Inside, the streets are already dimming. Pip finds a torn page signed with a spiral. |
+| 2 | Coin Street · Mira, a shopkeeper | Shop scales have gone silent, and travelers can't pay for lantern oil | arithmetic | `add(a, b)` → `total_coins(gold, silver)` → `share(coins, people)` | Mira saw a cloaked figure crossing the river. The spiral again. |
+| 3 | The Even Bridge · Old Tamsin, the bridge keeper | The safe stones forgot which numbers they are, and stepping on an odd one drops you in the river | `if`, booleans | `is_even(n)` → `is_safe(n)` → `bigger(a, b)` | Halfway across, Pip spots lanterns going out on the far bank, faster now. |
+| 4 | The Lantern Path · twins Ash and Ember | The lamplighting loop broke; only the first lantern lights | loops | `count_up(n)` → `sum_to(n)` → `countdown(n)` | The last lantern lights a wall map. Someone has circled the Scribes' Hall. |
+| 5 | The Scribes' Hall · Quill, a nervous scribe | The Hush is scrambling words; books read backwards | strings | `count_vowels(text)` → `reverse_word(word)` → `is_palindrome(word)` | A palindrome unlocks a hidden note: "The loop must never stop." Who wrote it? |
+| 6 | The Night Market · Juno, the market boss | Price lists are muddled, and the market will close for good at dawn | lists | `total_price(prices)` → `cheapest(prices)` → `in_stock(items, item)` | Juno trades a map-room key for your help. "Whatever you find there, don't trust the spiral." |
+| 7 | The Map Room · the cartographer Senna | The city's maps are fading, and the way to the Library is lost | dictionaries | `distance(map, place)` → `count_letters(word)` → `closest(map)` | The closest route is through the Library's sealed door. Pip goes quiet: it remembers who built it. |
+| 8 | The Library Heart · Pip's maker, the first codewright (a portrait that speaks) | A loop left running for a hundred years is the Hush itself | putting it together | `vault_digits(code)` → `checksum(digits)` → `break_loop(steps, limit)` | The loop stops. Lumen lights up, district by district. Pip: "Same time tomorrow? I hear there's a second city." |
+
+Function names are shown in Python style. JavaScript uses the same names in
+camelCase (`isEven`, `fullName`).
 
 ## Verify
 
@@ -133,9 +163,10 @@ Each level is one district, and each stage is one person's problem.
   change.
 - `User.currentLevelId` is kept and updated automatically, because the
   profile page reads it.
-- The migration copies each level's existing `starterCode` and
-  `challengeTests` onto a new stage 1, then drops those two columns from
-  `Level`. Old submissions keep `levelId` and get `stageId = NULL`.
+- The migration moves each level's existing JavaScript `starterCode` and
+  `challengeTests` onto a new stage 1, as the `javascript` entries, then
+  drops those two columns from `Level`. The seed then fills in the Python
+  entries and the new stages. Old submissions keep `levelId` and get `stageId = NULL`.
 
 ## Out of scope
 

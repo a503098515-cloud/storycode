@@ -2,14 +2,16 @@
 type: feature
 ---
 
-# A stage with challenge tests grades the player's Python code in the browser
+# A stage with challenge tests grades the player's code, in Python or JavaScript, in the browser
 
 ## Why
 
 A player learns more when the game tells them whether their code works, not
-only that it was saved. Each stage gives a small Python function to write in
-a real code editor, and unit tests show which inputs give the expected
-output.
+only that it was saved. Each stage gives a small function to write in a
+real code editor, in the language the player chose, and unit tests show
+which inputs give the expected output. Python is the default because it is
+the usual first language. JavaScript is there for players who want to
+build for the web.
 
 ## Where it lives
 
@@ -17,12 +19,18 @@ output.
   `Stage.starterCode` and `Stage.challengeTests` columns
 - `packages/domain/src/schemas/challenge.ts`: `ChallengeTests`, the Zod
   shape of a stage's tests
-- `packages/domain/src/challenge/run-tests.ts`: `runChallengeTests`, the
-  grader, given a loaded Pyodide instance
+- `packages/domain/src/challenge/run-python.ts` and `run-javascript.ts`:
+  the two graders, which share `deepEqual` and the result shape
+- `packages/domain/src/schemas/language.ts`: `Language`
+  (`"python" | "javascript"`)
+- `apps/web/app/api/language/route.ts`: `PUT /api/language` saves the
+  player's choice on `User.language`
+- `apps/web/components/LanguagePicker.tsx`: the language choice in the page
+  header
 - `packages/domain/src/challenge/index.ts`: the `@project/domain/challenge`
   entry point, safe to import in the browser
-- `apps/web/lib/challenge.worker.ts`: the Web Worker that loads Pyodide and
-  runs the grader
+- `apps/web/lib/challenge.worker.ts`: the Web Worker that runs the grader
+  for the chosen language (it loads Pyodide only for Python)
 - `apps/web/lib/run-in-worker.ts`: keeps the worker warm and enforces the
   time limit
 - `apps/web/scripts/prepare-pyodide.mjs`: copies Pyodide into
@@ -34,41 +42,54 @@ output.
 
 ## Behavior
 
-- A stage's `challengeTests` is either `null` or
-  `{ functionName, cases: [{ args, expected }] }`, with 1–50 cases.
-  `functionName` is a Python identifier, such as `is_even`. `args` and
-  `expected` are JSON values.
-- The solution box is a CodeMirror editor with **Python** highlighting and
-  indentation. A visible "Python" label sits above the editor, and the
-  editor's accessible name is "Your solution (Python)". The editor starts
-  with the stage's `starterCode`, or empty when that is `null`. Tab moves
-  focus out of the editor, so it is not a keyboard trap.
-- Python loads in the background when a stage's editor first appears.
-  Pressing Run tests before Python has loaded shows "Loading Python…" in
-  the results live region. The run then starts by itself once Python is
-  ready.
+- The player picks a language with the **Language** control in the page
+  header, a radio group with **Python** (the default) and **JavaScript**.
+  The choice is saved on the player's account (`User.language`), so it
+  follows them to other devices. It applies to every stage.
+- A stage's `starterCode` is `{ python, javascript }`. Its
+  `challengeTests` is either `null` or
+  `{ functionName: { python, javascript }, cases: [{ args, expected }] }`,
+  with 1–50 cases. The two function names are the same idea in each
+  language's style (`is_even` / `isEven`). `args` and `expected` are JSON
+  values shared by both languages, so the tests are written once.
+- The solution box is a CodeMirror editor with highlighting and indentation
+  for the chosen language. A visible label above the editor names the
+  language ("Python" or "JavaScript"), and the editor's accessible name is
+  "Your solution (Python)" or "Your solution (JavaScript)". The editor
+  starts with that language's starter code. Tab moves focus out of the
+  editor, so it is not a keyboard trap.
+- Switching language swaps the editor to that language. Code typed in the
+  other language is kept for the stage until the page is reloaded, so
+  switching back loses nothing. Results clear without an announcement, and
+  the challenge text shows the function name for the new language.
+- For Python, the runtime loads in the background when a stage's editor
+  first appears. Pressing Run tests before it has loaded shows "Loading
+  Python…" in the results live region, and the run then starts by itself.
+  JavaScript needs no download.
 - When a stage has `challengeTests`, the form shows a **Run tests** button.
-  Running the tests:
-  1. runs the player's code in a fresh Python namespace in the worker;
-  2. calls `functionName(*args)` once per case, in order, with each JSON
-     argument converted to Python (`null` becomes `None`, arrays become
-     lists, objects become dictionaries);
-  3. converts the return value back to JSON (tuples become lists) and
-     passes the case when it deeply equals `expected`;
-  4. reports each case as passed, failed (with expected and actual values,
-     shown in Python notation such as `True`, `None` or `['a', 'b']`), or
-     errored (with the last line of the Python traceback, such as
-     `ZeroDivisionError: division by zero`).
-- A syntax error, or code that never defines `functionName`, fails every case
-  with one message that says what went wrong. The message for a syntax error
-  includes its line number.
+  Running the tests calls the function once per case, in order, and passes
+  a case when the return value deeply equals `expected` (arrays and objects
+  are compared member by member). Each case is reported as passed, failed
+  (with expected and actual values) or errored (with the error message).
+  - **Python**: the code runs in a fresh namespace. `functionName(*args)`
+    is called with JSON converted to Python (`null` becomes `None`, arrays
+    become lists, objects become dictionaries). The return value is
+    converted back (tuples become lists). Values are shown in Python
+    notation (`True`, `None`, `['a', 'b']`). Errors show the last line of
+    the traceback (`ZeroDivisionError: division by zero`).
+  - **JavaScript**: the code runs in strict mode, primitives are compared
+    with `Object.is`, and values are shown as JSON.
+- A syntax error, or code that never defines the function, fails every case
+  with one message that says what went wrong. In Python the syntax error
+  message includes its line number.
 - A run that takes more than 2 seconds is stopped. Every case fails with a
   "took too long" message, so an infinite loop never freezes the page. The
   next run starts a new worker.
 - **Submit solution** runs the tests first. It then posts the code with
   `isPassed: true` only when every case passed. A passing submission saves
-  progress (see [stages.md](stages.md)). On a stage without tests, submit
-  posts `isPassed: false`.
+  progress (see [stages.md](stages.md)), whichever language it was
+  written in. The submission records its `language`. On a stage without
+  tests, submit posts `isPassed: false`.
 - Results are announced to screen readers through a `role="status"` live
   region (`TestResults`) that is in the page from the first render and empty
   until a run starts. It says "Running tests…" when a run starts, then
@@ -90,7 +111,8 @@ output.
   tests are still failing it is **Small nudge**, which asks the configured
   Ollama model for one short question about the idea, with no code and no
   step-by-step instructions. Once every test passes, it becomes **Explain
-  this**, which breaks down why the submitted Python code is correct. The
+  this**, which breaks down why the submitted code is correct. The
+  prompt names the language. The
   current challenge, code and test results are sent only to the configured
   Ollama endpoint. No AI response is stored with the submission. The **Use
   Phi-4 mini (lighter)** checkbox selects `phi4-mini` instead of the
@@ -116,6 +138,7 @@ stateDiagram-v2
   idle --> submitting: Submit (runs tests first)
   submitting --> idle: 201, results stay visible
   submitting --> error: 400 / 409 / 500 / network
+  idle --> idle: switch language (results cleared)
   error --> submitting: Submit
   error --> idle: edit code
 ```
@@ -123,6 +146,7 @@ stateDiagram-v2
 ## Examples
 
 Level 1, stage 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
+Examples are Python unless marked.
 
 | State / input | Behavior |
 |---|---|
@@ -133,6 +157,10 @@ Level 1, stage 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
 | Code defines `hello`, not `greet` | every case fails: "`greet` is not defined as a function" |
 | `def greet(name):\n    while True: pass` | stopped after 2 s; every case fails as "took too long" |
 | `def is_even(n):\n    return n % 2 == 0` on level 3, stage 1 | 4/4 pass |
+| Switch to JavaScript on level 1, stage 1 | editor shows `function greet(name) {…}`, label "JavaScript"; results cleared |
+| `` function greet(n) { return `Hello, ${n}!`; } `` (JavaScript) | 3/3 pass; submission stored with `language: "javascript"` |
+| Switch back to Python | the Python code typed earlier is still there |
+| Choose JavaScript, sign in on another device | JavaScript is already selected |
 | Expected `[1, 2]`, function returns `(1, 2)` | passes (the tuple becomes a list) |
 | Expected `null`, function has no `return` | passes (`None` is `null`) |
 | First Run tests on a new device | "Loading Python…", then "Running tests…", then the summary |
@@ -151,7 +179,9 @@ Level 1, stage 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
 - `pnpm typecheck`, `pnpm build`. `apps/web/public/pyodide/` is filled by
   the build.
 - Browser drill (with `pnpm dev`, then `pnpm db:seed`): on level 1,
-  stage 1, check that the "Python" label is visible. Run the starter code
+  stage 1, check that the "Python" label is visible. Switch to
+  JavaScript, pass the stage, and check that the next stage is unlocked
+  and still in JavaScript. Run the starter code
   (all fail), the correct solution (all pass) and `while True: pass`
   (stopped at 2 s, page stays responsive). With a cold cache (DevTools →
   disable cache), see "Loading Python…" first.
@@ -178,13 +208,19 @@ Level 1, stage 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
   never stores or runs test code, and the grader can only compare JSON
   values. Challenges whose expected value is a set, a class instance or a
   float compared with a tolerance are not supported.
-- Python is the only challenge language. The editor's label and accessible
-  name say so, so the player never has to guess.
+- Two languages, Python (default) and JavaScript. Tests are shared JSON,
+  so a stage is written once with a starter file and a function name for
+  each language. Adding a third language means a new grader, a CodeMirror
+  language package, and a starter file for every stage.
+- The editor's label and accessible name always name the language, so the
+  player never has to guess.
+- The language is saved on the account, not in the browser, because it is
+  part of how the player learns, not a display setting.
 - `@project/domain/challenge` is a separate entry point, because the main
   `@project/domain` index imports Prisma and cannot be bundled for the
   browser.
 - The editor uses the official `codemirror` packages
-  (`@codemirror/lang-python` for Python) with a small wrapper, not a
+  (`@codemirror/lang-python` and `@codemirror/lang-javascript`) with a small wrapper, not a
   third-party React binding.
 - The 2-second limit applies to the whole run, not to each case. The clock
   starts once Python has loaded, so a slow first download is not counted
@@ -194,8 +230,8 @@ Level 1, stage 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
 
 - Server-side grading, or checking `isPassed` on the server: see the ADR.
 - Stages, unlocking and saved progress: see [stages.md](stages.md).
-- Capturing `print()` output, third-party Python packages (`micropip`), and
-  any language other than Python.
+- Capturing `print()` / `console.log` output, third-party packages
+  (`micropip`, npm), and languages other than Python and JavaScript.
 - Storing submissions: see [submissions.md](../submissions/submissions.md).
 - Cloud-hosted model providers, automatic code changes, and AI help before a
   test run.

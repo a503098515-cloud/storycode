@@ -1,14 +1,15 @@
-# ADR-0015: Challenges are written in Python, run with Pyodide in a Web Worker
+# ADR-0015: Python challenges run with Pyodide in a Web Worker, next to JavaScript
 
 ## Status
 
-Proposed. Once accepted, this supersedes
-[ADR-0012](0012-client-side-challenge-runner.md).
+Proposed. This extends [ADR-0012](0012-client-side-challenge-runner.md),
+which still governs the JavaScript runner.
 
 ## Context
 
-The game teaches Python, and beginners need to see the language name in the
-editor. ADR-0012 ran JavaScript in the browser with `new Function`. Its
+Players choose between Python (the default) and JavaScript, and need to see
+the language name in the editor. ADR-0012 runs JavaScript in the browser
+with `new Function`. Its
 reasons for grading on the client still hold: the code is untrusted, a
 server sandbox would be a separate service to build and pay for, and Vercel
 functions are not an isolation boundary. Browsers do not run Python
@@ -28,15 +29,17 @@ The options were:
 
 ## Decision
 
-Use Pyodide in a Web Worker. Everything else in ADR-0012 stays the same:
+Run Python with Pyodide in a Web Worker. JavaScript keeps the ADR-0012
+runner. Everything else in ADR-0012 applies to both languages:
 
-- Tests are still JSON data (`functionName`, `args` and `expected`) stored
-  on the stage, never code. The grader converts each `args` list to Python
+- Tests are still JSON data stored on the stage, never code, and one set
+  of cases serves both languages. Only the function name differs
+  (`is_even` / `isEven`). The grader converts each `args` list to Python
   values, calls the player's function, converts the result back, and
   compares it with the same deep-equality rule. `None` becomes `null`,
   tuples become lists, and dictionaries become objects.
-- The worker is kept warm between runs, because loading Pyodide takes
-  seconds. The page starts it when a stage's editor first appears. The
+- The Python worker is kept warm between runs, because loading Pyodide
+  takes seconds. JavaScript keeps a fresh worker for each run. The page starts it when a stage's editor first appears. The
   2-second limit starts once the worker reports that it is ready. A run
   that goes over the limit terminates the worker, and the next run starts a
   new one.
@@ -46,17 +49,19 @@ Use Pyodide in a Web Worker. Everything else in ADR-0012 stays the same:
   third-party CDN at runtime, and no player traffic goes to anyone else.
 - `isPassed` is still reported by the client and stored without being
   checked.
-- Python is the only challenge language. The JavaScript grader
-  (`new Function`) is removed.
+- Pyodide is downloaded only when a player runs Python, so players who
+  choose JavaScript never pay for it.
 
 New dependencies: `pyodide` (the runtime) and `@codemirror/lang-python`
-(syntax highlighting).
+(syntax highlighting). `@codemirror/lang-javascript` is already installed.
 
 ## Consequences
 
 - **Easier**: real CPython, so error messages and behavior match what
   learners will see everywhere else. There is still no new service.
-- **Harder**: the first run on a device waits for a multi-megabyte
+- **Harder**: two graders to keep consistent. They share the comparison
+  and result shape, and one set of test cases is run against both in
+  `pnpm test`. The first Python run on a device waits for a multi-megabyte
   download, so the UI needs a "Loading Python…" state. The deploy is about
   10 MB larger. Unit-testing the grader in Node loads Pyodide, which adds a
   few seconds to `pnpm test`.
