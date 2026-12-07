@@ -2,7 +2,7 @@
 type: feature
 ---
 
-# A stage with challenge tests grades the player's code, in Python or JavaScript, in the browser
+# A stage with challenge tests grades the player's code in Python, JavaScript, Java, C++ or C
 
 ## Why
 
@@ -10,8 +10,8 @@ A player learns more when the game tells them whether their code works, not
 only that it was saved. Each stage gives a small function to write in a
 real code editor, in the language the player chose, and unit tests show
 which inputs give the expected output. Python is the default because it is
-the usual first language. JavaScript is there for players who want to
-build for the web.
+the usual first language. JavaScript, Java, C++ and C are there for
+players whose class or goals use them.
 
 ## Where it lives
 
@@ -21,8 +21,16 @@ build for the web.
   shape of a stage's tests
 - `packages/domain/src/challenge/run-python.ts` and `run-javascript.ts`:
   the two graders, which share `deepEqual` and the result shape
+- `packages/domain/src/challenge/signature.ts`: function names and starter
+  code for each language, generated from a stage's signature
+- `packages/domain/src/challenge/harness/`: the generated `main` program
+  for Java, C++ and C
+- `packages/services/src/code-runner/`: the runner seam (Piston client,
+  local-compiler stand-in, test fake)
+- `apps/web/app/api/run/route.ts`: `POST /api/run`, which runs Java, C++
+  and C on the server
 - `packages/domain/src/schemas/language.ts`: `Language`
-  (`"python" | "javascript"`)
+  (`"python" | "javascript" | "java" | "cpp" | "c"`)
 - `apps/web/app/api/language/route.ts`: `PUT /api/language` saves the
   player's choice on `User.language`
 - `apps/web/components/LanguagePicker.tsx`: the language choice in the page
@@ -43,29 +51,48 @@ build for the web.
 ## Behavior
 
 - The player picks a language with the **Language** control in the page
-  header, a radio group with **Python** (the default) and **JavaScript**.
-  The choice is saved on the player's account (`User.language`), so it
-  follows them to other devices. It applies to every stage.
-- A stage's `starterCode` is `{ python, javascript }`. Its
-  `challengeTests` is either `null` or
-  `{ functionName: { python, javascript }, cases: [{ args, expected }] }`,
-  with 1–50 cases. The two function names are the same idea in each
-  language's style (`is_even` / `isEven`). `args` and `expected` are JSON
-  values shared by both languages, so the tests are written once.
+  header, a radio group: **Python** (the default), **JavaScript**,
+  **Java**, **C++** and **C**. The choice is saved on the player's account
+  (`User.language`), so it follows them to other devices. It applies to
+  every stage.
+- Python and JavaScript run in the player's browser. Java, C++ and C are
+  compiled and run on the server's code runner (see
+  [ADR-0016](../../adr/0016-server-code-runner.md)). The picker says so
+  under each option ("Runs in your browser" / "Runs on the server").
+- A stage's `challengeTests` is either `null` or
+  `{ functionName, signature, cases: [{ args, expected }] }`, with 1–50
+  cases.
+  - `functionName` is written in snake_case (`is_even`). Python, C++ and C
+    use it as written. JavaScript and Java use camelCase (`isEven`), and
+    in Java the function is a `static` method of `class Solution`.
+  - `signature` gives each parameter's name and type and the return type,
+    from `int`, `bool`, `string`, `int[]`, `string[]` and
+    `map<string,int>`.
+  - `args` and `expected` are JSON values, shared by every language, so
+    the tests are written once.
+- Starter code for each language is generated from the signature (for
+  example `def is_even(n):`, `public static boolean isEven(int n)`,
+  `bool is_even(int n)`), with a `// your code here` comment. A stage can
+  override it with its own `starterCode[language]`.
+- A stage whose signature uses a type a language cannot express naturally
+  is not offered in that language. `map<string,int>` is not offered in C.
+  The editor then says "This stage isn't available in C — try C++" and
+  offers a button to switch.
 - The solution box is a CodeMirror editor with highlighting and indentation
   for the chosen language. A visible label above the editor names the
-  language ("Python" or "JavaScript"), and the editor's accessible name is
-  "Your solution (Python)" or "Your solution (JavaScript)". The editor
-  starts with that language's starter code. Tab moves focus out of the
-  editor, so it is not a keyboard trap.
+  language, and the editor's accessible name is "Your solution (<language>)".
+  The editor starts with that language's starter code. Tab moves focus out
+  of the editor, so it is not a keyboard trap.
 - Switching language swaps the editor to that language. Code typed in the
-  other language is kept for the stage until the page is reloaded, so
+  other languages is kept for the stage until the page is reloaded, so
   switching back loses nothing. Results clear without an announcement, and
-  the challenge text shows the function name for the new language.
+  the challenge text shows the function name in the new language's style.
 - For Python, the runtime loads in the background when a stage's editor
   first appears. Pressing Run tests before it has loaded shows "Loading
   Python…" in the results live region, and the run then starts by itself.
-  JavaScript needs no download.
+  JavaScript needs no download. For Java, C++ and C, the results live
+  region says "Compiling…" while the server compiles, then "Running
+  tests…".
 - When a stage has `challengeTests`, the form shows a **Run tests** button.
   Running the tests calls the function once per case, in order, and passes
   a case when the return value deeply equals `expected` (arrays and objects
@@ -79,16 +106,24 @@ build for the web.
     the traceback (`ZeroDivisionError: division by zero`).
   - **JavaScript**: the code runs in strict mode, primitives are compared
     with `Object.is`, and values are shown as JSON.
+  - **Java, C++, C**: the server adds a generated `main` that calls the
+    function with each case's arguments and prints the results, compiles
+    and runs it in the sandbox, and compares the printed values. Compiler
+    errors fail every case with the compiler's first error message and
+    its line number in the player's code. A crash (such as a segmentation
+    fault) fails the remaining cases with "The program crashed".
 - A syntax error, or code that never defines the function, fails every case
-  with one message that says what went wrong. In Python the syntax error
-  message includes its line number.
-- A run that takes more than 2 seconds is stopped. Every case fails with a
+  with one message that says what went wrong, including a line number
+  wherever the language reports one.
+- A run that takes more than 2 seconds is stopped (compiling has its own
+  10-second limit). Every case fails with a
   "took too long" message, so an infinite loop never freezes the page. The
   next run starts a new worker.
 - **Submit solution** runs the tests first. It then posts the code with
   `isPassed: true` only when every case passed. A passing submission saves
   progress (see [stages.md](stages.md)), whichever language it was
-  written in. The submission records its `language`. On a stage without
+  written in. The submission records its `language`. For Java, C++ and C
+  the server runs the tests again and stores its own `isPassed`. On a stage without
   tests, submit posts `isPassed: false`.
 - Results are announced to screen readers through a `role="status"` live
   region (`TestResults`) that is in the page from the first render and empty
@@ -119,6 +154,10 @@ build for the web.
   configured default model, and this browser remembers the choice. The AI
   answer is announced through a `role="status"` region that is always
   present in the AI help section.
+- If the code runner is unreachable, Java, C++ and C show "The code runner
+  is unavailable right now. Python and JavaScript still work." and do not
+  submit. A player over 20 runs a minute sees "Too many runs — wait a
+  moment and try again." (429 `RATE_LIMITED`).
 - If Ollama is not installed or running, or doesn't have the configured
   model, the challenge and submission flow still work and the UI shows a
   short "unavailable" message.
@@ -139,6 +178,9 @@ stateDiagram-v2
   submitting --> idle: 201, results stay visible
   submitting --> error: 400 / 409 / 500 / network
   idle --> idle: switch language (results cleared)
+  idle --> compiling: Run tests (Java / C++ / C)
+  compiling --> running: compiled
+  compiling --> idle: compile error (every case fails)
   error --> submitting: Submit
   error --> idle: edit code
 ```
@@ -161,6 +203,13 @@ Examples are Python unless marked.
 | `` function greet(n) { return `Hello, ${n}!`; } `` (JavaScript) | 3/3 pass; submission stored with `language: "javascript"` |
 | Switch back to Python | the Python code typed earlier is still there |
 | Choose JavaScript, sign in on another device | JavaScript is already selected |
+| Java: `public static String greet(String name) { return "Hello, " + name + "!"; }` | "Compiling…", "Running tests…", 3/3 pass |
+| C++: missing `;` | every case fails with the compiler error, pointing at the player's line |
+| C: `int* p = 0; return *p;` | "The program crashed" |
+| C on level 7 (uses `map<string,int>`) | "This stage isn't available in C — try C++" |
+| C++ submission with `isPassed: true` but code that fails | server re-runs; stored `isPassed: false` |
+| Code runner down, Run tests in Java | "The code runner is unavailable right now…"; Python still runs |
+| 21st run within a minute | 429 `RATE_LIMITED` |
 | Expected `[1, 2]`, function returns `(1, 2)` | passes (the tuple becomes a list) |
 | Expected `null`, function has no `return` | passes (`None` is `null`) |
 | First Run tests on a new device | "Loading Python…", then "Running tests…", then the summary |
@@ -174,6 +223,14 @@ Examples are Python unless marked.
   by role and checks that it is the same element before and after a run. It
   checks that Submit keeps focus and `aria-disabled` while submitting, and
   that the AI answer region is present before an answer arrives.
+- `pnpm test`: `packages/domain/tests/signature.test.ts` checks the
+  generated starter code and harness for each language, and
+  `packages/services/tests/code-runner.test.ts` checks the Piston client's
+  request and how it reads results, against a fake server.
+- `pnpm test:integration`: `tests/integration/run.test.ts` covers
+  `POST /api/run` with the fake runner (pass, compile error, crash,
+  timeout, runner down, 429), and the server re-check of `isPassed` for
+  compiled languages.
 - `pnpm test:integration`: `tests/integration/stages.test.ts` stores a stage
   with `challengeTests` and reads it back.
 - `pnpm typecheck`, `pnpm build`. `apps/web/public/pyodide/` is filled by
@@ -181,7 +238,11 @@ Examples are Python unless marked.
 - Browser drill (with `pnpm dev`, then `pnpm db:seed`): on level 1,
   stage 1, check that the "Python" label is visible. Switch to
   JavaScript, pass the stage, and check that the next stage is unlocked
-  and still in JavaScript. Run the starter code
+  and still in JavaScript. With `gcc`, `g++` and a JDK installed, pass
+  stage 1 in each of C, C++ and Java. Without them, the three options show
+  as unavailable.
+- curl drill: post a C++ submission with `isPassed: true` and failing code,
+  and check that the stored submission says `isPassed: false`. Run the starter code
   (all fail), the correct solution (all pass) and `while True: pass`
   (stopped at 2 s, page stays responsive). With a cold cache (DevTools →
   disable cache), see "Loading Python…" first.
@@ -208,10 +269,15 @@ Examples are Python unless marked.
   never stores or runs test code, and the grader can only compare JSON
   values. Challenges whose expected value is a set, a class instance or a
   float compared with a tolerance are not supported.
-- Two languages, Python (default) and JavaScript. Tests are shared JSON,
-  so a stage is written once with a starter file and a function name for
-  each language. Adding a third language means a new grader, a CodeMirror
-  language package, and a starter file for every stage.
+- Five languages. Python (the default) and JavaScript run in the browser
+  (ADR-0012, ADR-0015). Java, C++ and C run on a self-hosted Piston
+  sandbox, which the browser never calls directly (ADR-0016). Tests are
+  shared JSON plus a typed signature, so a stage is written once. Adding a
+  language means a harness template, a starter template and a CodeMirror
+  package, with no content rewrite.
+- In development, without `CODE_RUNNER_URL`, Java, C++ and C use the
+  developer's own compilers if they are installed, and show as
+  unavailable if not. The repo still needs no Docker.
 - The editor's label and accessible name always name the language, so the
   player never has to guess.
 - The language is saved on the account, not in the browser, because it is
@@ -220,7 +286,8 @@ Examples are Python unless marked.
   `@project/domain` index imports Prisma and cannot be bundled for the
   browser.
 - The editor uses the official `codemirror` packages
-  (`@codemirror/lang-python` and `@codemirror/lang-javascript`) with a small wrapper, not a
+  (`@codemirror/lang-python`, `lang-javascript`, `lang-java` and
+  `lang-cpp`, which also covers C) with a small wrapper, not a
   third-party React binding.
 - The 2-second limit applies to the whole run, not to each case. The clock
   starts once Python has loaded, so a slow first download is not counted
@@ -230,8 +297,8 @@ Examples are Python unless marked.
 
 - Server-side grading, or checking `isPassed` on the server: see the ADR.
 - Stages, unlocking and saved progress: see [stages.md](stages.md).
-- Capturing `print()` / `console.log` output, third-party packages
-  (`micropip`, npm), and languages other than Python and JavaScript.
+- Capturing printed output, reading input (`input()`, `scanf`), third-party
+  packages, and languages beyond these five.
 - Storing submissions: see [submissions.md](../submissions/submissions.md).
 - Cloud-hosted model providers, automatic code changes, and AI help before a
   test run.

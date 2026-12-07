@@ -130,8 +130,9 @@ it never stops. The final stage is breaking that loop.
 | 7 | The Map Room · the cartographer Senna | The city's maps are fading, and the way to the Library is lost | dictionaries | `distance(map, place)` → `count_letters(word)` → `closest(map)` | The closest route is through the Library's sealed door. Pip goes quiet: it remembers who built it. |
 | 8 | The Library Heart · Pip's maker, the first codewright (a portrait that speaks) | A loop left running for a hundred years is the Hush itself | putting it together | `vault_digits(code)` → `checksum(digits)` → `break_loop(steps, limit)` | The loop stops. Lumen lights up, district by district. Pip: "Same time tomorrow? I hear there's a second city." |
 
-Function names are shown in Python style. JavaScript uses the same names in
-camelCase (`isEven`, `fullName`).
+Function names are shown in Python style. C and C++ use the same names.
+JavaScript and Java use camelCase (`isEven`, `fullName`). Level 7 uses
+dictionaries, so it is offered in every language except C.
 
 ## Verify
 
