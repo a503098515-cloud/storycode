@@ -71,7 +71,7 @@ real code editor, and unit tests show which inputs give the expected output.
   ✓/✗ icon.
 - While tests run or a submission is in flight, Run tests and Submit are
   `aria-disabled`, not `disabled`, so focus stays on the button that was
-  pressed. Submit outcomes and errors are announced through a second
+  pressed, and both keep a visible focus outline. Submit outcomes and errors are announced through a second
   always-present `role="status"` region.
 - When `challengeTests` does not match the `ChallengeTests` shape, the form
   says the tests could not be loaded and does not offer Run tests. Submitting
@@ -84,6 +84,8 @@ real code editor, and unit tests show which inputs give the expected output.
   configured Ollama endpoint; no AI response is stored with the submission.
   The **Use Phi-4 mini (lighter)** checkbox selects `phi4-mini` instead of the
   configured default model and is remembered in this browser.
+  The AI answer is announced through a `role="status"` region that is
+  always present in the AI help section, empty until an answer arrives.
 - If Ollama is not installed, running, or has the configured model, the
   existing challenge and submission flow still work and the UI shows a brief
   unavailable message.
