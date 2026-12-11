@@ -18,11 +18,18 @@ interface SubmissionFormProps {
   levelId: string;
   challenge?: string;
   starterCode: string | null;
+  onTestsPassedChange?: (passed: boolean) => void;
   /** Raw JSON from the API; validated here before anything runs. */
   challengeTests: unknown;
 }
 
-export function SubmissionForm({ levelId, challenge, starterCode, challengeTests }: SubmissionFormProps) {
+export function SubmissionForm({
+  levelId,
+  challenge,
+  starterCode,
+  onTestsPassedChange,
+  challengeTests,
+}: SubmissionFormProps) {
   const [codeSubmitted, setCodeSubmitted] = useState(starterCode ?? "");
   const [status, setStatus] = useState<FormStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -37,7 +44,7 @@ export function SubmissionForm({ levelId, challenge, starterCode, challengeTests
 
   useEffect(() => {
     try {
-      setUseLightweightModel(window.localStorage.getItem("storycode.ollama.usePhi4Mini") === "true");
+      setUseLightweightModel(window.localStorage.getItem("storycode.classroom.usePhi4Mini") === "true");
     } catch {
       // Storage is optional; the in-memory preference still works.
     }
@@ -62,6 +69,7 @@ export function SubmissionForm({ levelId, challenge, starterCode, challengeTests
   function handleChange(next: string) {
     setCodeSubmitted(next);
     setResult(null);
+    onTestsPassedChange?.(false);
     setSavedMessage(null);
     setAssistAnswer(null);
     setAssistError(null);
@@ -87,7 +95,7 @@ export function SubmissionForm({ levelId, challenge, starterCode, challengeTests
       .join("\n");
 
     try {
-      const response = await fetch("/api/ollama/assist", {
+      const response = await fetch("/api/ai/assist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -113,7 +121,9 @@ export function SubmissionForm({ levelId, challenge, starterCode, challengeTests
     setStatus("running");
     setSavedMessage(null);
     setTestsRunning(true);
-    setResult(await runInWorker(codeSubmitted, runnable));
+    const run = await runInWorker(codeSubmitted, runnable);
+    setResult(run);
+    onTestsPassedChange?.(run.passed);
     setTestsRunning(false);
     setStatus("idle");
   }
@@ -131,6 +141,7 @@ export function SubmissionForm({ levelId, challenge, starterCode, challengeTests
       setTestsRunning(true);
       const run = await runInWorker(codeSubmitted, runnable);
       setResult(run);
+      onTestsPassedChange?.(run.passed);
       setTestsRunning(false);
       isPassed = run.passed;
     }
@@ -254,7 +265,7 @@ export function SubmissionForm({ levelId, challenge, starterCode, challengeTests
                         const enabled = event.target.checked;
                         setUseLightweightModel(enabled);
                         try {
-                          window.localStorage.setItem("storycode.ollama.usePhi4Mini", String(enabled));
+                          window.localStorage.setItem("storycode.classroom.usePhi4Mini", String(enabled));
                         } catch {
                           // Storage is optional; the in-memory preference still works.
                         }

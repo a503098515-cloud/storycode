@@ -25,6 +25,7 @@ real code editor, and unit tests show which inputs give the expected output.
 - `apps/web/components/CodeEditor.tsx` — the CodeMirror editor
 - `apps/web/components/SubmissionForm.tsx` — editor, Run tests, submit
 - `apps/web/components/TestResults.tsx` — the live-region summary and per-case results
+- `apps/web/app/api/ai/assist/route.ts` — optional AI assistance through the Classroom API
 - `apps/migrate/src/seed.ts` — seeded levels' stories, starter code, and tests
 
 ## Behavior
@@ -41,9 +42,9 @@ real code editor, and unit tests show which inputs give the expected output.
 - Every level's solution box is a CodeMirror editor with JavaScript
   highlighting. It starts with the level's `starterCode`, or empty when that
   is `null`. Tab moves focus out of the editor, so it is not a keyboard trap.
-- Each level card displays a three-stage progress preview with stage 1 marked
-  current and the later stages shown as locked. This is presentation only;
-  stage completion and unlocking are not tracked or persisted.
+- Each level appears on its own page. After every challenge test passes, a
+  next-level arrow appears; editing the code clears the pass result and hides
+  the arrow. The result is client-side state and is not persisted.
 - When a level has `challengeTests`, the form shows a **Run tests** button.
   Running the tests:
   1. evaluates the player's code in a fresh Web Worker, in strict mode;
@@ -76,16 +77,18 @@ real code editor, and unit tests show which inputs give the expected output.
 - When `challengeTests` does not match the `ChallengeTests` shape, the form
   says the tests could not be loaded and does not offer Run tests. Submitting
   still works and posts `isPassed: false`.
-- After a test run, the form offers one optional local AI action. When tests
-  are still failing it is **Small nudge**, which asks the configured Ollama model for one
-  short conceptual question without code or step-by-step instructions. Once all challenge tests pass, it
-  becomes **Explain this**, which breaks down why the submitted code is
-  correct. The current challenge, code, and test results are sent only to the
-  configured Ollama endpoint; no AI response is stored with the submission.
-  The **Use Phi-4 mini (lighter)** checkbox selects `phi4-mini` instead of the
-  configured default model and is remembered in this browser.
-- If Ollama is not installed, running, or has the configured model, the
-  existing challenge and submission flow still work and the UI shows a brief
+- After a test run, the form offers one optional AI action. When tests
+  are still failing it is **Small nudge**, which asks the configured
+  Classroom API for one short conceptual question without code or
+  step-by-step instructions. Once all challenge tests pass, it becomes
+  **Explain this**, which breaks down why the submitted code is correct. The
+  current challenge, code, and test results are sent only to the configured
+  Classroom API; no AI response is stored with the submission. The **Use
+  Phi-4 mini (lighter)** checkbox selects `phi4-mini` instead of the configured
+  default model and is remembered in this browser. The Classroom API uses an
+  OpenAI-compatible chat completions endpoint.
+- If the Classroom API is unavailable or not configured, the existing
+  challenge and submission flow still work and the UI shows a brief
   unavailable message.
 
 ## UI states
@@ -150,12 +153,11 @@ numbers, and a negative even number.
 - `pnpm test` also runs `apps/web/tests/test-results.test.tsx`, which finds
   the live region by role and checks it is the same element before and
   after a run.
-- Optional AI drill: install Ollama, pull the configured default model and
-  `phi4-mini`, then run `ollama serve`. Open a challenge, run a failing
-  solution, select **Use Phi-4 mini (lighter)** and use **Small nudge**; verify
-  the model responds. Run a passing solution and use **Explain this** with
-  the checkbox off. Without Ollama, confirm the normal test and submit
-  actions still work.
+- Optional AI drill: configure the Classroom API URL and key, open a
+  challenge, run a failing solution, select **Use Phi-4 mini (lighter)** and
+  use **Small nudge**; verify the model responds. Run a passing solution and
+  use **Explain this** with the checkbox off. Without Classroom API
+  configuration, confirm the normal test and submit actions still work.
 
 ## Constraints & decisions
 
@@ -181,30 +183,17 @@ numbers, and a negative even number.
 ## Out of scope
 
 - Server-side grading, or checking `isPassed` on the server: see the ADR.
-- Moving the player to the next level after a pass: progress is set by hand
-  (see [progress.md](../progress/progress.md)).
+- Persisting test completion or enforcing progression on direct URL visits.
 - Capturing `console.log` output, languages other than JavaScript, and tests
   or starter code for levels after level 3.
 - Storing submissions: see [submissions.md](../submissions/submissions.md).
-- Cloud-hosted model providers, automatic code changes, and AI help before a
-  test run.
+- Automatic code changes and AI help before a test run.
 
-## Optional Ollama setup
+## Optional Classroom API setup
 
-The feature requires Ollama installed and running on the same machine as the
-web app, with its configured default model downloaded. The default model is
-`mistral`; `phi4-mini` is an optional smaller alternative for lower-resource
-machines. No API key or cloud account is needed.
-
-```bash
-ollama pull mistral
-ollama pull phi4-mini
-ollama serve
-```
-
-The web app defaults to `http://127.0.0.1:11434` and `mistral`. Set
-`OLLAMA_BASE_URL` or `OLLAMA_MODEL` in the environment when using a different
-local endpoint or default model. Select **Use Phi-4 mini (lighter)** in the
-challenge form to use `phi4-mini` for AI help; the preference is stored in
-the browser. The feature is optional: the rest of the challenge works
-normally when Ollama is unavailable.
+Set `CLASSROOM_AI_URL` and `CLASSROOM_AI_KEY` in the web app environment to
+connect an OpenAI-compatible Classroom API. The default model is `mistral`;
+set `CLASSROOM_AI_MODEL` to use a different default. Select **Use Phi-4 mini
+(lighter)** in the challenge form to request `phi4-mini`; the preference is
+stored in the browser. The feature is optional: the rest of the challenge
+works normally when the Classroom API is unavailable.

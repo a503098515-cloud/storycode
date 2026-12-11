@@ -33,8 +33,8 @@ No Docker, no cloud account — everything runs from npm.
 ```bash
 pnpm install
 pnpm prisma:generate     # typed DB client
-pnpm dev                 # web + worker + your own Postgres + Azurite
-pnpm db:seed             # demo data (with dev running)
+pnpm dev                 
+pnpm db:seed             # data (with dev running)
 ```
 
 Check it worked: `http://localhost:3000/api/health` → `{"status":"ok","db":"ok"}`.

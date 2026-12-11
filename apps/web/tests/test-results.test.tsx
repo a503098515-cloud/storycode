@@ -73,6 +73,7 @@ describe("SubmissionForm test feedback", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Small nudge" })));
 
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ useLightweightModel: true });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/ai/assist");
     expect(screen.getByText("Try another input.")).toBeTruthy();
     vi.unstubAllGlobals();
   });
