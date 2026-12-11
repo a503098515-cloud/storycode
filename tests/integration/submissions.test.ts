@@ -13,7 +13,8 @@ vi.mock("../../packages/auth/src/current-user", () => ({
   currentUserId: mocks.currentUserId,
 }));
 
-vi.mock("../../packages/domain/src/index", () => ({
+vi.mock("../../packages/domain/src/index", async () => ({
+  SubmissionError: (await import("../../packages/domain/src/queries/submission")).SubmissionError,
   CreateSubmission: { safeParse: mocks.safeParse },
   createSubmission: mocks.createSubmission,
   listSubmissions: mocks.listSubmissions,
@@ -33,7 +34,7 @@ describe("submission routes", () => {
     mocks.currentUserId.mockResolvedValue("user-1");
     mocks.safeParse.mockReturnValue({
       success: true,
-      data: { levelId: "level-1", codeSubmitted: "return 1;" },
+      data: { stageId: "stage-1", language: "python", codeSubmitted: "return 1", isPassed: false },
     });
   });
 
@@ -59,7 +60,7 @@ describe("submission routes", () => {
     const request = new Request("http://localhost/api/submissions", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ levelId: "level-1", codeSubmitted: "return 1;" }),
+      body: JSON.stringify({ stageId: "stage-1", language: "python", codeSubmitted: "return 1" }),
     });
 
     const response = await createSubmissionRoute(request);
@@ -89,5 +90,29 @@ describe("submission routes", () => {
       expect.objectContaining({ userId: "user-1", submissionId: "submission-1" }),
       "Failed to get submission"
     );
+  });
+
+  it.each([
+    ["STAGE_LOCKED", 409, "STAGE_LOCKED"],
+    ["STAGE_NOT_FOUND", 404, "NOT_FOUND"],
+  ] as const)("maps %s to %i", async (domainCode, status, apiCode) => {
+    const { SubmissionError } = await import("../../packages/domain/src/queries/submission");
+    mocks.createSubmission.mockRejectedValue(new SubmissionError(domainCode, "x"));
+    const response = await createSubmissionRoute(
+      new Request("http://localhost/api/submissions", { method: "POST", body: JSON.stringify({}) })
+    );
+    expect(response.status).toBe(status);
+    expect((await response.json()).error.code).toBe(apiCode);
+    expect(mocks.logError).not.toHaveBeenCalled();
+  });
+
+  it("returns the progress a passing submission earned", async () => {
+    const progress = { stageCompleted: true, levelCompleted: false, next: null };
+    mocks.createSubmission.mockResolvedValue({ submission: { id: "s1" }, progress });
+    const response = await createSubmissionRoute(
+      new Request("http://localhost/api/submissions", { method: "POST", body: JSON.stringify({}) })
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ submission: { id: "s1" }, progress });
   });
 });

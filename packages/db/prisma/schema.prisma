@@ -18,7 +18,10 @@ model User {
   passwordHash   String?
   email          String?      @unique
   currentLevelId String?
+  // "python" | "javascript" — validated by Language (packages/domain).
+  language       String       @default("python")
   submissions    Submission[]
+  stageCompletions StageCompletion[]
   authSessions   AuthSession[]
   oauthAccounts  OAuthAccount[]
   createdAt      DateTime     @default(now())
@@ -54,13 +57,43 @@ model Level {
   id              String       @id @default(cuid())
   title           String
   storyText       String
-  codingChallenge String
-  // Shape validated by ChallengeTests (packages/domain); null = no tests.
-  starterCode     String?
-  challengeTests  Json?
+  // The programming idea this chapter teaches, e.g. "Functions and strings".
+  concept         String
   order           Int          @unique
+  stages          Stage[]
   submissions     Submission[]
   createdAt       DateTime     @default(now())
+}
+
+model Stage {
+  id              String       @id @default(cuid())
+  levelId         String
+  level           Level        @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  order           Int
+  title           String
+  storyText       String
+  outroText       String
+  codingChallenge String
+  // Optional per-language overrides of the generated starter code.
+  starterCode     Json?
+  // Shape validated by ChallengeTests (packages/domain).
+  challengeTests  Json
+  submissions     Submission[]
+  completions     StageCompletion[]
+  createdAt       DateTime     @default(now())
+
+  @@unique([levelId, order])
+}
+
+model StageCompletion {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stageId   String
+  stage     Stage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, stageId])
 }
 
 model Submission {
@@ -69,10 +102,14 @@ model Submission {
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   levelId       String
   level         Level    @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  stageId       String?
+  stage         Stage?   @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  language      String   @default("javascript")
   codeSubmitted String
   isPassed      Boolean  @default(false)
   createdAt     DateTime @default(now())
 
   @@index([userId])
   @@index([levelId])
+  @@index([stageId])
 }

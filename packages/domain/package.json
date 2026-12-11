@@ -15,10 +15,11 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "zod": "^3.24.0",
-    "@project/db": "workspace:*"
+    "@project/db": "workspace:*",
+    "zod": "^3.24.0"
   },
   "devDependencies": {
+    "pyodide": "314.0.8",
     "vitest": "^4.0.0"
   }
 }

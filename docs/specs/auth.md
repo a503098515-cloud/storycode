@@ -8,9 +8,13 @@ Who the current user is, and how every server entry learns it.
 ## Current implementation
 
 - Users sign in with a case-insensitive username (3–32 letters, digits, or
-  underscores) and a password (8–128 characters).
+  underscores) and a password (8–128 characters). A new credential account
+  requires a 12–128-character password with at least one uppercase letter,
+  one lowercase letter, and one digit; special characters are optional.
 - The first sign-in for an unused username creates an account; subsequent
-  sign-ins must match its password. Invalid credentials share one response.
+  sign-ins must match its password. Existing accounts can continue using
+  passwords that do not meet the new-account requirements. Invalid credentials
+  share one response.
 - Passwords are stored as salted scrypt hashes, never as plain text.
 - Successful sign-in creates a random opaque session token. Only its SHA-256
   hash is stored in the database; the cookie is `httpOnly`, `sameSite=lax`,

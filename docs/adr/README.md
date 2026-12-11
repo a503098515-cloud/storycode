@@ -21,4 +21,5 @@ that supersedes the old one.
 | 0011 | [Ideation pipeline + @research subagent](0011-ideation-pipeline.md) | Accepted |
 | 0012 | [Username/password authentication](0012-username-password-auth.md) | Accepted |
 | 0013 | [Challenge code runs in the browser, in a Web Worker](0012-client-side-challenge-runner.md) | Accepted |
-EOF
+| 0015 | [Python challenges run with Pyodide in a Web Worker, next to JavaScript](0015-python-runner-pyodide.md) | Proposed |
+| 0016 | [C, C++ and Java run on a self-hosted Piston sandbox, behind the web app](0016-server-code-runner.md) | Proposed |

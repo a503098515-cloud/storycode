@@ -13,3 +13,5 @@ apps/web/src/generated/prisma/
 dist/
 .turbo
 .DS_Store
+# Copied from node_modules by apps/web/scripts/prepare-pyodide.mjs
+apps/web/public/pyodide/

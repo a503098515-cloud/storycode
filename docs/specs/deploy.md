@@ -21,6 +21,11 @@ Shipping is a merge, not a ritual performed by someone who remembers the steps.
   engine binary. The Turbo build task generates the database package's Prisma
   Client before building dependent applications, and the web build stages the
   query compiler WASM at the path Prisma resolves in bundled server functions.
+- Pyodide's files ship as static assets under `/pyodide/` (ADR-0015). The
+  web app's `build` script copies them there from the `pyodide` package.
+- A release that adds migrations or level content also needs the
+  migration and the seed run against the production database:
+  [release-level-content.md](../runbooks/release-level-content.md).
 
 ## Error states
 

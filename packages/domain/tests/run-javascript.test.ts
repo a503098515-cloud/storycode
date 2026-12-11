@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { deepEqual, failAll, runChallengeTests } from "../src/challenge/run-tests";
+import { deepEqual, failAll } from "../src/challenge/results";
+import { runJavaScriptTests as runChallengeTests } from "../src/challenge/run-javascript";
 import type { ChallengeTestsInput } from "../src/schemas/challenge";
 
 const greetTests: ChallengeTestsInput = {
   functionName: "greet",
+  signature: { params: [{ name: "name", type: "string" }], returns: "string" },
   cases: [
     { args: ["Ada"], expected: "Hello, Ada!" },
     { args: ["Grace"], expected: "Hello, Grace!" },
@@ -11,7 +13,19 @@ const greetTests: ChallengeTestsInput = {
   ],
 };
 
-describe("runChallengeTests", () => {
+describe("runJavaScriptTests", () => {
+  it("calls the camelCase name for a snake_case function", () => {
+    const tests: ChallengeTestsInput = {
+      functionName: "full_name",
+      signature: { params: [{ name: "first", type: "string" }, { name: "last", type: "string" }], returns: "string" },
+      cases: [{ args: ["Ada", "Lovelace"], expected: "Ada Lovelace" }],
+    };
+    expect(runChallengeTests('const fullName = (a, b) => a + " " + b;', tests).passed).toBe(true);
+    expect(runChallengeTests('const full_name = (a, b) => a + " " + b;', tests).cases[0].error).toBe(
+      "`fullName` is not defined as a function",
+    );
+  });
+
   it("passes every case for a correct solution", () => {
     const result = runChallengeTests('function greet(name) { return "Hello, " + name + "!"; }', greetTests);
     expect(result.passed).toBe(true);
@@ -71,15 +85,20 @@ describe("runChallengeTests", () => {
 
   it("compares arrays and objects deeply", () => {
     const tests: ChallengeTestsInput = {
-      functionName: "pair",
-      cases: [{ args: [1, 2], expected: { items: [1, 2], total: 3 } }],
+      functionName: "tally",
+      signature: { params: [{ name: "word", type: "string" }], returns: "map<string,int>" },
+      cases: [{ args: ["aab"], expected: { a: 2, b: 1 } }],
     };
-    expect(runChallengeTests("const pair = (a, b) => ({ total: a + b, items: [a, b] });", tests).passed).toBe(true);
-    expect(runChallengeTests("const pair = (a, b) => ({ items: [a, b] });", tests).passed).toBe(false);
+    expect(runChallengeTests("const tally = () => ({ b: 1, a: 2 });", tests).passed).toBe(true);
+    expect(runChallengeTests("const tally = () => ({ a: 2 });", tests).passed).toBe(false);
   });
 
   it("does not let a mutating solution change the test's args", () => {
-    const tests: ChallengeTestsInput = { functionName: "f", cases: [{ args: [[1]], expected: 2 }] };
+    const tests: ChallengeTestsInput = {
+      functionName: "f",
+      signature: { params: [{ name: "a", type: "int[]" }], returns: "int" },
+      cases: [{ args: [[1]], expected: 2 }],
+    };
     const result = runChallengeTests("function f(a) { a.push(9); return a.length; }", tests);
     expect(result.cases[0].args).toBe("[1]");
     expect(tests.cases[0].args).toEqual([[1]]);

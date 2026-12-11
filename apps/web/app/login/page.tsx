@@ -73,9 +73,13 @@ export default function LoginPage() {
             required
             minLength={3}
             maxLength={32}
+            aria-describedby="username-requirements"
             autoFocus
             className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-500 focus:outline-none"
           />
+          <p id="username-requirements" className="text-xs text-neutral-500">
+            3–32 characters; use letters, numbers, and underscores. Usernames are case-insensitive.
+          </p>
         </div>
         <div className="space-y-1">
           <label htmlFor="password" className="block text-sm font-medium">Password</label>
@@ -89,8 +93,12 @@ export default function LoginPage() {
             required
             minLength={8}
             maxLength={128}
+            aria-describedby="password-requirements"
             className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-500 focus:outline-none"
           />
+          <p id="password-requirements" className="text-xs text-neutral-500">
+            New accounts: 12–128 characters, including an uppercase letter, a lowercase letter, and a number. Special characters are optional. Existing accounts can keep using their current password.
+          </p>
         </div>
         <button
           type="submit"
