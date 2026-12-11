@@ -15,29 +15,31 @@ that move that part of the story forward, so passing one opens the next.
 
 - `packages/db/prisma/migrations/0004_level_stages.sql`: the `Stage` and
   `StageCompletion` tables, `Submission.stageId`, `Submission.language`
-  and `User.language`. It also moves each
-  level's starter code and tests onto its first stage.
+  and `User.language`. It renames `Level.codingChallenge` to `concept` and
+  drops the level's starter code and tests, which now belong to stages.
 - `packages/db/prisma/schema.prisma`: `Stage`, `StageCompletion`
 - `packages/domain/src/queries/stages.ts`: `listLevelsWithStages(userId)`
-  and `stageStatus` (the unlock rule)
+  and `stageStatuses` (the unlock rule)
 - `packages/domain/src/queries/submission.ts`: `createSubmission` writes the
   completion in the same transaction
 - `packages/domain/src/schemas/submission.ts`: `CreateSubmission` takes
   `stageId`
 - `apps/web/app/api/levels/route.ts`: returns stages with each one's status
   for the signed-in player
-- `apps/web/components/LevelList.tsx`: the stage stepper and the editor for
-  the current stage
-- `apps/web/app/page.tsx`: the "Continue: Level N, Stage M" summary, which
-  replaces `ProgressForm`
-- `apps/migrate/src/seed.ts`: the story (8 levels × 3 stages, with intros,
-  endings and starter code in both languages)
+- `apps/web/components/LevelList.tsx`: the "Continue: Level N, Stage M"
+  summary, the stage stepper, and the editor for the open stage
+- `apps/web/app/page.tsx`: renders the language picker and `LevelList`
+  (`ProgressForm` is removed)
+- `apps/migrate/src/story.ts`: the story (8 levels × 3 stages, with intros,
+  endings and tests); `apps/migrate/src/seed.ts` upserts it, levels by
+  `order` and stages by level and `order`
 
 ## Behavior
 
 - A **level** has exactly three **stages**, ordered 1–3. Each stage has its
   own title, story intro (`storyText`), story ending (`outroText`),
-  challenge text, starter code for each language, and `challengeTests`. The test shape and grading are described in
+  challenge text and `challengeTests`. Starter code for each language is
+  generated from the tests' signature; `starterCode` only holds overrides. The test shape and grading are described in
   [coding-challenge.md](coding-challenge.md).
 - Each stage has one status for each player:
   - `completed`: the player has a passing submission for it.
@@ -64,9 +66,10 @@ that move that part of the story forward, so passing one opens the next.
   `aria-current="step"`.
 - A player can open a completed stage again to reread the story or practise.
   Locked stages cannot be opened.
-- After a passing submission, the stage's `outroText` appears under the
-  results: what the player's code changed in the story, ending on a hook
-  into the next stage. It is part of the same live-region announcement.
+- Once a stage is completed, its `outroText` appears under the form under
+  the heading "The story continues": what the player's code changed in the
+  story, ending on a hook into the next stage. A "Go to Level N, Stage M"
+  button opens the next stage and moves focus to its heading.
 - After a passing submission, the form announces "Stage complete — Stage
   M is unlocked." (or "Level complete — Level N is unlocked." after stage
   3). The stepper then moves on without a page reload, and focus stays on
@@ -74,7 +77,7 @@ that move that part of the story forward, so passing one opens the next.
 - When every stage is completed, the home page says the story is finished
   and every stage is open for practice.
 - The home page summary shows "Continue: Level N, Stage M — <stage title>",
-  with a link that moves focus to that stage. This replaces the manual
+  with a button that opens that stage and moves focus to its heading. This replaces the manual
   level picker (`ProgressForm`).
 
 ## Examples
@@ -92,7 +95,7 @@ that move that part of the story forward, so passing one opens the next.
 | Two tabs pass L1 S1 at the same moment | both 201; one completion row (unique key) |
 | Every stage completed | home page shows "Story complete"; every stage can be opened |
 
-### Story (draft for review)
+### Story
 
 **The hook.** Lumen is a city that runs on code: lanterns, bridges and
 market scales all obey small spells written as functions. A creeping
@@ -130,19 +133,20 @@ it never stops. The final stage is breaking that loop.
 | 7 | The Map Room · the cartographer Senna | The city's maps are fading, and the way to the Library is lost | dictionaries | `distance(map, place)` → `count_letters(word)` → `closest(map)` | The closest route is through the Library's sealed door. Pip goes quiet: it remembers who built it. |
 | 8 | The Library Heart · Pip's maker, the first codewright (a portrait that speaks) | A loop left running for a hundred years is the Hush itself | putting it together | `vault_digits(code)` → `checksum(digits)` → `break_loop(steps, limit)` | The loop stops. Lumen lights up, district by district. Pip: "Same time tomorrow? I hear there's a second city." |
 
-Function names are shown in Python style. C and C++ use the same names.
-JavaScript and Java use camelCase (`isEven`, `fullName`). Level 7 uses
-dictionaries, so it is offered in every language except C.
+Function names are shown in Python style. JavaScript uses camelCase
+(`isEven`, `fullName`).
 
 ## Verify
 
 - `pnpm test:integration`: `tests/integration/stages.test.ts` covers the
-  unlock rule, an automatic completion, an idempotent re-pass, 409 on a
-  locked stage, and the transaction (a failed completion write rolls back
-  the submission).
+  unlock rule, an automatic completion, the level unlock after stage 3, an
+  idempotent re-pass, a race between two passes, 409 on a locked stage,
+  404 on an unknown one, and one player's progress not leaking to another.
+  `tests/integration/story.test.ts` checks that every seeded stage has a
+  Python and a JavaScript solution that passes and starter code that fails.
 - `pnpm test`: `apps/web/tests/stages.test.tsx` covers the stepper's text
-  and `aria-current`, and the "Stage complete" announcement after a
-  passing submit.
+  and `aria-current`, the story ending and "Go to" button after a passing
+  submit with focus still on Submit, and the "Story complete" summary.
 - `pnpm typecheck`, `pnpm build`.
 - Browser drill: as a new user, pass L1 S1. The stepper moves to S2 without
   a reload. Refresh the page: S2 is still current. Sign out, sign in: the
@@ -164,10 +168,16 @@ dictionaries, so it is offered in every language except C.
   change.
 - `User.currentLevelId` is kept and updated automatically, because the
   profile page reads it.
-- The migration moves each level's existing JavaScript `starterCode` and
-  `challengeTests` onto a new stage 1, as the `javascript` entries, then
-  drops those two columns from `Level`. The seed then fills in the Python
-  entries and the new stages. Old submissions keep `levelId` and get `stageId = NULL`.
+- The migration copies no content: the seed is the single source of the
+  story. Because the seed upserts levels by `order`, existing level rows
+  keep their ids, so `User.currentLevelId` and old submissions stay valid.
+  Old submissions get `stageId = NULL` and `language = "javascript"`.
+- Returning players start at Level 1, Stage 1. Before this change progress
+  was a level picked by hand, not earned, so there is nothing to convert
+  into completions.
+- Deploying needs the migration and the seed run against the production
+  database: see
+  [release-level-content.md](../../runbooks/release-level-content.md).
 
 ## Out of scope
 

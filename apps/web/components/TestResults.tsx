@@ -2,10 +2,14 @@
 // per test case. The status region is rendered on every render — empty until
 // a run starts — because screen readers only announce changes to a live
 // region that already exists. Behavior: docs/specs/levels/coding-challenge.md
+// `functionName` is already in the player's language style; values arrive
+// formatted the way that language prints them.
 import type { RunResult } from "@project/domain/challenge";
 
 interface TestResultsProps {
   running: boolean;
+  /** Shown instead of "Running tests…" while Python downloads. */
+  loadingPython?: boolean;
   result: RunResult | null;
   functionName: string;
 }
@@ -15,8 +19,14 @@ export function summarize(result: RunResult): string {
   return `${passed} of ${result.cases.length} tests passed.`;
 }
 
-export function TestResults({ running, result, functionName }: TestResultsProps) {
-  const announcement = running ? "Running tests…" : result ? summarize(result) : "";
+export function TestResults({ running, loadingPython = false, result, functionName }: TestResultsProps) {
+  const announcement = loadingPython
+    ? "Loading Python…"
+    : running
+      ? "Running tests…"
+      : result
+        ? summarize(result)
+        : "";
   const tone = running || !result ? "text-neutral-600" : result.passed ? "text-green-700" : "text-red-700";
 
   return (

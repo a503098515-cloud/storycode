@@ -22,7 +22,6 @@ production behavior diverge, controlled by configuration, not code branches.
 | Database (dev) | Local Postgres via `apps/db-server/` | Azure Postgres | `DATABASE_URL` |
 | Blob storage | Azurite | Azure Blob Storage | `AZURE_STORAGE_CONNECTION_STRING` |
 | Queue | Azurite | Azure Storage Queue | `AZURE_STORAGE_CONNECTION_STRING` |
-| Code runner (Java, C++, C) | Local compilers (`gcc`, `g++`, `javac`), if installed; refuses to run in production | Self-hosted Piston | `CODE_RUNNER_URL` (+ `CODE_RUNNER_TOKEN`) |
 | Identity | Dev stub (`x-user-id` header, env fallback) | Real auth (OAuth, JWTs) | `ALLOW_DEV_IDENTITY` guard + package replacement |
 
 ## Design intent
@@ -45,8 +44,6 @@ production behavior diverge, controlled by configuration, not code branches.
 - [ADR-0005](../adr/0005-pglite-tests.md) — PGlite as the test-database seam.
 - [ADR-0008](../adr/0008-azurite-seam.md) — Azurite as the blob/queue seam.
 - [ADR-0003](../adr/0003-dev-identity-stub.md) — the identity stub as the auth
-  seam.
-- [ADR-0016](../adr/0016-server-code-runner.md) — Piston as the code-runner
   seam.
 
 ## Adding a new seam

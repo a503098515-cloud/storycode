@@ -6,8 +6,9 @@ type: feature
 
 ## Why
 
-Players need to see the story levels and their coding challenges before they
-submit code. The catalog is read-only content shared by every user.
+Players need to see the story levels and their stages before they submit
+code. The content is shared by every user; each stage's status is the
+player's own.
 
 ## Where it lives
 
@@ -15,16 +16,19 @@ submit code. The catalog is read-only content shared by every user.
 - `apps/web/app/api/levels/[levelId]/route.ts` — `GET /api/levels/:levelId`
 - `packages/domain/src/schemas/level.ts` — `LevelIdParam` validation
 - `packages/domain/src/queries/levels.ts` — `listLevels`, `getLevel`
+- `packages/domain/src/queries/stages.ts` — `listLevelsWithStages`
 - `apps/web/components/LevelList.tsx` — client component that renders the list
 - `apps/web/app/page.tsx` — renders `LevelList` on the home page
 
 ## Behavior
 
 - Both endpoints require a session. Signed out returns 401 `UNAUTHENTICATED`.
-- No endpoint accepts `userId`. Levels are not user-scoped.
-- `GET /api/levels` returns `{ levels }`, ordered by `order` ascending, with full rows
-  (including `starterCode` and `challengeTests`, which are `null` for levels without tests).
-- `GET /api/levels/:levelId` returns `{ level }`.
+- No endpoint accepts `userId`. Level content is not user-scoped; stage status
+  is worked out from the session.
+- `GET /api/levels` returns `{ levels, language }`: levels ordered by `order`,
+  each with its `concept` and its stages (with `status`), as described in
+  [stages.md](stages.md), plus the player's saved language.
+- `GET /api/levels/:levelId` returns `{ level }` (the level row, without stages).
 - A `levelId` that is empty after trimming returns 400 `VALIDATION`.
 - An unknown `levelId` returns 404 `NOT_FOUND`, never 403.
 - Unexpected failures (such as the database being down) return 500 `INTERNAL`
@@ -56,7 +60,7 @@ stateDiagram-v2
 
 | State / input                               | Behavior                             |
 | ------------------------------------------- | ------------------------------------ |
-| Signed in, `GET /api/levels`                | 200, `{ levels }` ordered by `order` |
+| Signed in, `GET /api/levels`                | 200, `{ levels, language }` ordered by `order` |
 | Signed out, `GET /api/levels`               | 401 `UNAUTHENTICATED`                |
 | Signed in, `GET /api/levels/<existing id>`  | 200, `{ level }`                     |
 | Signed in, `GET /api/levels/doesnotexist`   | 404 `NOT_FOUND`                      |
@@ -74,11 +78,9 @@ stateDiagram-v2
 
 ## Constraints & decisions
 
-- The list returns full rows, including story and challenge text. There is no
-  pagination, because the catalog is small.
+- The list returns full rows, including story, challenge text and tests. There
+  is no pagination, because the catalog is small.
 - A 401 gets its own `signedOut` stop, because Retry would loop forever.
-- The home page still loads levels on the server for `ProgressForm`, and
-  `LevelList` fetches them again in the browser.
 - The home page's own "No levels" message shows before `LevelList` mounts, so
   `LevelList`'s empty state is only reachable there in a race.
 
@@ -86,5 +88,5 @@ stateDiagram-v2
 
 - Submissions: see [submissions.md](../submissions/submissions.md).
 - The code editor and running a level's tests: see [coding-challenge.md](coding-challenge.md).
-- Progress and the current level: see the specs in `progress/`.
+- Stages, unlocking and saved progress: see [stages.md](stages.md).
 - Creating or editing levels: levels are seeded, and there is no write API.

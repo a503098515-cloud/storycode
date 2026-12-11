@@ -21,11 +21,11 @@ Shipping is a merge, not a ritual performed by someone who remembers the steps.
   engine binary. The Turbo build task generates the database package's Prisma
   Client before building dependent applications, and the web build stages the
   query compiler WASM at the path Prisma resolves in bundled server functions.
-- The code runner (Piston, see ADR-0016) runs outside Vercel, on a
-  container host that allows privileged containers. The web app reaches it
-  over `CODE_RUNNER_URL` with the `CODE_RUNNER_TOKEN` header. It is not
-  reachable from the public internet without that token. Pyodide's files
-  ship as static assets under `/pyodide/` (ADR-0015).
+- Pyodide's files ship as static assets under `/pyodide/` (ADR-0015). The
+  web app's `build` script copies them there from the `pyodide` package.
+- A release that adds migrations or level content also needs the
+  migration and the seed run against the production database:
+  [release-level-content.md](../runbooks/release-level-content.md).
 
 ## Error states
 
@@ -33,7 +33,6 @@ Shipping is a merge, not a ritual performed by someone who remembers the steps.
 |---|---|
 | broken env in a new revision | smoke fails; old revision keeps traffic |
 | image build fails | CI red; nothing deploys |
-| code runner down | Java/C++/C runs return 503 `RUNNER_UNAVAILABLE`; Python and JavaScript unaffected |
 
 ## Constraints & decisions
 

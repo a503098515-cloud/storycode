@@ -1,69 +1,124 @@
 "use client";
 
-import { useEffect, useState } from "react";
+// The story: each level is a chapter of three stages. Shows where the player
+// is ("Continue: Level 2, Stage 1"), each level's stage stepper, and the
+// selected stage's story and editor. Progress comes from GET /api/levels and
+// is refreshed after every saved submission.
+// Behavior: docs/specs/levels/levels.md, docs/specs/levels/stages.md
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { StageStatus } from "@project/domain";
 import { SubmissionForm } from "@/components/SubmissionForm";
 
+type Stage = {
+  id: string;
+  order: number;
+  title: string;
+  storyText: string;
+  outroText: string;
+  codingChallenge: string;
+  starterCode: unknown;
+  challengeTests: unknown; // validated by SubmissionForm
+  status: StageStatus;
+};
 
 type Level = {
   id: string;
   title: string;
   storyText: string;
-  codingChallenge: string;
-  starterCode: string | null;
-  challengeTests: unknown; // validated by SubmissionForm
+  concept: string;
   order: number;
+  stages: Stage[];
 };
 
 type Status = "loading" | "ready" | "signedOut" | "error";
+
+const STATUS_LABEL: Record<StageStatus, string> = {
+  completed: "Completed",
+  current: "Current",
+  locked: "Locked",
+};
+
+/** The stage a level opens on: its current stage, else its last completed one. */
+function defaultStage(level: Level): Stage | null {
+  return (
+    level.stages.find((s) => s.status === "current") ??
+    [...level.stages].reverse().find((s) => s.status === "completed") ??
+    null
+  );
+}
 
 export function LevelList() {
   const [status, setStatus] = useState<Status>("loading");
   const [levels, setLevels] = useState<Level[]>([]);
   const [message, setMessage] = useState("");
-  const [attempt, setAttempt] = useState(0); // bump to refetch
+  const [attempt, setAttempt] = useState(0); // bump to refetch with the skeleton
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const focusTarget = useRef<string | null>(null);
+
+  const load = useCallback(async (signal?: { cancelled: boolean }) => {
+    try {
+      const res = await fetch("/api/levels");
+      if (res.status === 401) {
+        if (!signal?.cancelled) setStatus("signedOut");
+        return;
+      }
+      const data = await res.json();
+      if (signal?.cancelled) return;
+      if (!res.ok) {
+        setMessage(data?.error?.message ?? "Something went wrong");
+        setStatus("error");
+        return;
+      }
+      setLevels(data.levels);
+      setStatus("ready");
+    } catch {
+      if (signal?.cancelled) return;
+      setMessage("Couldn't reach the server. Check your connection and try again.");
+      setStatus("error");
+    }
+  }, []);
 
   useEffect(() => {
-    let cancelled = false; // ignore a late response if the component unmounted
-
-    async function load() {
-      try {
-        const res = await fetch("/api/levels");
-        if (res.status === 401) {
-          if (!cancelled) setStatus("signedOut");
-          return;
-        }
-        const data = await res.json();
-        if (cancelled) return;
-        if (!res.ok) {
-          setMessage(data?.error?.message ?? "Something went wrong");
-          setStatus("error");
-          return;
-        }
-        setLevels(data.levels);
-        setStatus("ready");
-      } catch {
-        if (cancelled) return;
-        setMessage("Couldn't reach the server. Check your connection and try again.");
-        setStatus("error");
-      }
-    }
-
-    load();
+    const signal = { cancelled: false }; // ignore a late response after unmount
+    load(signal);
     return () => {
-      cancelled = true;
+      signal.cancelled = true;
     };
-  }, [attempt]);
+  }, [attempt, load]);
+
+  // Move focus to a stage heading after "Go to stage" re-renders the list.
+  useEffect(() => {
+    if (!focusTarget.current) return;
+    const heading = document.getElementById(`stage-heading-${focusTarget.current}`);
+    if (heading) {
+      heading.focus();
+      heading.scrollIntoView?.({ block: "start", behavior: "smooth" });
+      focusTarget.current = null;
+    }
+  });
 
   function reload() {
     setStatus("loading");
     setAttempt((a) => a + 1);
   }
 
+  function selectedStage(level: Level): Stage | null {
+    const chosen = level.stages.find((s) => s.id === selected[level.id] && s.status !== "locked");
+    return chosen ?? defaultStage(level);
+  }
+
+  function goToStage(stageId: string, focus: boolean) {
+    const level = levels.find((l) => l.stages.some((s) => s.id === stageId));
+    if (!level) return;
+    setSelected((current) => ({ ...current, [level.id]: stageId }));
+    if (focus) focusTarget.current = stageId;
+  }
+
   if (status === "loading") {
     return (
       <section aria-labelledby="levels-heading" aria-busy="true" className="space-y-4">
         <div>
-          <h2 id="levels-heading" className="text-lg font-semibold text-neutral-900">Your challenges</h2>
+          <h2 id="levels-heading" className="text-lg font-semibold text-neutral-900">Your story</h2>
           <p className="mt-1 text-sm text-neutral-500">Loading your learning path…</p>
         </div>
         <ul className="space-y-3">
@@ -94,7 +149,7 @@ export function LevelList() {
   if (status === "error") {
     return (
       <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
-        <p className="font-medium text-red-800">We couldn’t load your challenges</p>
+        <p className="font-medium text-red-800">We couldn’t load your story</p>
         <p className="mt-1 text-sm text-red-700">{message}</p>
         <button onClick={reload} className="mt-4 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-800 hover:bg-red-100">
           Retry
@@ -108,108 +163,217 @@ export function LevelList() {
     return (
       <section aria-labelledby="levels-heading" className="space-y-4">
         <div>
-          <h2 id="levels-heading" className="text-lg font-semibold text-neutral-900">Your challenges</h2>
-          <p className="mt-1 text-sm text-neutral-500">Pick a challenge to continue your learning path.</p>
+          <h2 id="levels-heading" className="text-lg font-semibold text-neutral-900">Your story</h2>
+          <p className="mt-1 text-sm text-neutral-500">Pick up where you left off.</p>
         </div>
         <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-8 text-center">
           <p className="font-medium text-neutral-700">No levels are available yet.</p>
           <p className="mt-1 text-sm text-neutral-500">Check back later or reload the list.</p>
           <button onClick={reload} className="mt-4 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
-          Reload
+            Reload
           </button>
         </div>
       </section>
     );
   }
 
+  const allStages = levels.flatMap((level) => level.stages.map((stage) => ({ level, stage })));
+  const current = allStages.find(({ stage }) => stage.status === "current") ?? null;
+  const completedCount = allStages.filter(({ stage }) => stage.status === "completed").length;
+
   return (
     <section aria-labelledby="levels-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 id="levels-heading" className="text-lg font-semibold text-neutral-900">Your challenges</h2>
-          <p className="mt-1 text-sm text-neutral-500">Pick a challenge to continue your learning path.</p>
+          <h2 id="levels-heading" className="text-lg font-semibold text-neutral-900">Your story</h2>
+          <p className="mt-1 text-sm text-neutral-500">Your progress saves every time you pass a stage.</p>
         </div>
-        <span className="text-sm text-neutral-500">{levels.length} available</span>
+        <span className="text-sm text-neutral-500">
+          {completedCount} of {allStages.length} stages complete
+        </span>
       </div>
+
+      <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+        {current ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-indigo-900">
+              <span className="font-semibold">Continue:</span> Level {current.level.order}, Stage {current.stage.order} —{" "}
+              {current.stage.title}
+            </p>
+            <button
+              type="button"
+              onClick={() => goToStage(current.stage.id, true)}
+              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              Go to Level {current.level.order}, Stage {current.stage.order}
+            </button>
+          </div>
+        ) : (
+          <p className="text-sm text-indigo-900">
+            <span className="font-semibold">Story complete.</span> Lumen is lit again. Every stage is open for practice.
+          </p>
+        )}
+      </div>
+
       <ol className="space-y-4">
-        {levels.map((level) => (
-          <li key={level.id} className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm transition hover:border-neutral-300 sm:p-5">
-            <article aria-labelledby={`level-title-${level.id}`} className="space-y-4">
-              <header className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-bold text-indigo-700">
-                  {level.order}
-                </span>
-                <div className="min-w-0 pt-0.5">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Level {level.order}</p>
-                  <h3 id={`level-title-${level.id}`} className="mt-1 text-lg font-semibold text-neutral-900">
-                    {level.title}
-                  </h3>
-                </div>
-              </header>
-              {/* This is only a preview. Stage progress is not saved yet. */}
-              <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-neutral-800">Stage progress</p>
-                    <p className="mt-0.5 text-xs text-neutral-500">Three steps in this level</p>
+        {levels.map((level) => {
+          const shown = selectedStage(level);
+          const levelLocked = level.stages.every((s) => s.status === "locked");
+          return (
+            <li key={level.id} id={`level-${level.order}`} className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
+              <article aria-labelledby={`level-title-${level.id}`} className="space-y-4">
+                <header className="flex items-start gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-bold text-indigo-700">
+                    {level.order}
+                  </span>
+                  <div className="min-w-0 pt-0.5">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+                      Level {level.order} · {level.concept}
+                    </p>
+                    <h3 id={`level-title-${level.id}`} className="mt-1 text-lg font-semibold text-neutral-900">
+                      {level.title}
+                    </h3>
                   </div>
-                  <p className="text-xs text-neutral-500">Preview only · progress isn&apos;t saved</p>
-                </div>
+                </header>
+
                 <ol
-                  aria-label="Three-stage progress preview"
-                  className="relative mt-5 grid grid-cols-3 before:absolute before:left-[16.666%] before:right-[16.666%] before:top-4 before:h-px before:bg-neutral-300"
+                  aria-label={`Stages in Level ${level.order}`}
+                  className="relative grid grid-cols-3 gap-2 before:absolute before:left-[16.666%] before:right-[16.666%] before:top-4 before:h-px before:bg-neutral-300"
                 >
-                  {[1, 2, 3].map((stage) => {
-                    const isCurrent = stage === 1;
-                    return (
-                      <li
-                        key={stage}
-                        aria-current={isCurrent ? "step" : undefined}
-                        aria-disabled={!isCurrent}
-                        className="z-10 flex flex-col items-center text-center"
-                      >
-                        <span
-                          className={`flex size-8 items-center justify-center rounded-full text-sm font-semibold ${
-                            isCurrent
-                              ? "bg-indigo-600 text-white ring-4 ring-indigo-100"
-                              : "border border-neutral-300 bg-white text-neutral-400"
-                          }`}
-                        >
-                          {isCurrent ? (
-                            stage
-                          ) : (
-                            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3.5">
-                              <rect x="3.25" y="7" width="9.5" height="6.25" rx="1.25" stroke="currentColor" strokeWidth="1.5" />
-                              <path d="M5.25 7V5a2.75 2.75 0 0 1 5.5 0v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                            </svg>
-                          )}
-                        </span>
-                        <span className={`mt-2 text-xs font-semibold ${isCurrent ? "text-indigo-700" : "text-neutral-500"}`}>
-                          Stage {stage}
-                        </span>
-                        <span className={`mt-0.5 text-[11px] ${isCurrent ? "text-indigo-600" : "text-neutral-400"}`}>
-                          {isCurrent ? "Current · 1/3" : "Locked"}
-                        </span>
-                      </li>
-                    );
-                  })}
+                  {level.stages.map((stage) => (
+                    <StageStep
+                      key={stage.id}
+                      stage={stage}
+                      selected={shown?.id === stage.id}
+                      onSelect={() => goToStage(stage.id, false)}
+                    />
+                  ))}
                 </ol>
-              </div>
-              <p className="leading-7 text-neutral-600">{level.storyText}</p>
-              <div className="rounded-lg bg-neutral-50 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Your challenge</p>
-                <p className="mt-1 text-sm leading-6 text-neutral-700">{level.codingChallenge}</p>
-              </div>
-              <SubmissionForm
-                levelId={level.id}
-                challenge={level.codingChallenge}
-                starterCode={level.starterCode}
-                challengeTests={level.challengeTests}
-              />
-            </article>
-          </li>
-        ))}
+
+                {levelLocked ? (
+                  <p className="rounded-lg bg-neutral-50 p-4 text-sm text-neutral-600">
+                    Locked. Finish Level {level.order - 1} to open this chapter.
+                  </p>
+                ) : (
+                  <>
+                    <p className="leading-7 text-neutral-600">{level.storyText}</p>
+                    {shown && (
+                      <StagePanel
+                        key={shown.id}
+                        stage={shown}
+                        nextStage={current && current.stage.id !== shown.id ? current : null}
+                        onSubmitted={() => {
+                          // Keep this stage open (and its form mounted, so focus
+                          // stays on Submit) while the progress refreshes.
+                          setSelected((current) => ({ ...current, [level.id]: shown.id }));
+                          load();
+                        }}
+                        onGoTo={(id) => goToStage(id, true)}
+                      />
+                    )}
+                  </>
+                )}
+              </article>
+            </li>
+          );
+        })}
       </ol>
+    </section>
+  );
+}
+
+function StageStep({ stage, selected, onSelect }: { stage: Stage; selected: boolean; onSelect: () => void }) {
+  const icon =
+    stage.status === "completed" ? (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-4">
+        <path d="M3.5 8.5l3 3 6-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ) : stage.status === "locked" ? (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3.5">
+        <rect x="3.25" y="7" width="9.5" height="6.25" rx="1.25" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M5.25 7V5a2.75 2.75 0 0 1 5.5 0v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    ) : (
+      <span aria-hidden="true">{stage.order}</span>
+    );
+
+  const circle = {
+    completed: "bg-green-600 text-white",
+    current: "bg-indigo-600 text-white ring-4 ring-indigo-100",
+    locked: "border border-neutral-300 bg-white text-neutral-400",
+  }[stage.status];
+
+  const body = (
+    <>
+      <span className={`flex size-8 items-center justify-center rounded-full text-sm font-semibold ${circle}`}>{icon}</span>
+      <span className="mt-2 text-xs font-semibold text-neutral-800">Stage {stage.order}</span>
+      <span className="mt-0.5 text-[11px] text-neutral-600">{STATUS_LABEL[stage.status]}</span>
+    </>
+  );
+
+  return (
+    <li aria-current={stage.status === "current" ? "step" : undefined} className="z-10 flex flex-col items-center text-center">
+      {stage.status === "locked" ? (
+        <span className="flex flex-col items-center">{body}</span>
+      ) : (
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-pressed={selected}
+          className={`flex flex-col items-center rounded-lg px-2 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+            selected ? "bg-indigo-50" : "hover:bg-neutral-50"
+          }`}
+        >
+          {body}
+        </button>
+      )}
+    </li>
+  );
+}
+
+function StagePanel({
+  stage,
+  nextStage,
+  onSubmitted,
+  onGoTo,
+}: {
+  stage: Stage;
+  nextStage: { level: Level; stage: Stage } | null;
+  onSubmitted: () => void;
+  onGoTo: (stageId: string) => void;
+}) {
+  return (
+    <section aria-labelledby={`stage-heading-${stage.id}`} className="space-y-3 border-t border-neutral-100 pt-4">
+      <h4 id={`stage-heading-${stage.id}`} tabIndex={-1} className="text-base font-semibold text-neutral-900 focus:outline-none">
+        Stage {stage.order}: {stage.title}
+      </h4>
+      <p className="leading-7 text-neutral-700">{stage.storyText}</p>
+      <div className="rounded-lg bg-neutral-50 p-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Your challenge</p>
+        <p className="mt-1 whitespace-pre-line text-sm leading-6 text-neutral-700">{stage.codingChallenge}</p>
+      </div>
+      <SubmissionForm
+        stageId={stage.id}
+        challenge={stage.codingChallenge}
+        starterCode={stage.starterCode}
+        challengeTests={stage.challengeTests}
+        onSubmitted={onSubmitted}
+      />
+      {stage.status === "completed" && (
+        <div className="space-y-3 rounded-lg border border-green-200 bg-green-50 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-green-800">The story continues</p>
+          <p className="leading-7 text-neutral-800">{stage.outroText}</p>
+          {nextStage && (
+            <button
+              type="button"
+              onClick={() => onGoTo(nextStage.stage.id)}
+              className="rounded-lg bg-green-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-green-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+            >
+              Go to Level {nextStage.level.order}, Stage {nextStage.stage.order}: {nextStage.stage.title}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

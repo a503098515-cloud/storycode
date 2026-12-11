@@ -1,5 +1,6 @@
 import { currentUserId } from "@project/auth";
-import { listLevels } from "@project/domain";
+import { getUser, listLevelsWithStages } from "@project/domain";
+import { log } from "@project/log";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +14,10 @@ export async function GET() {
   }
 
   try {
-    const levels = await listLevels();
-    return Response.json({ levels });
-  } catch {
+    const [levels, user] = await Promise.all([listLevelsWithStages(userId), getUser(userId)]);
+    return Response.json({ levels, language: user?.language ?? "python" });
+  } catch (err) {
+    log.error({ err, userId }, "Failed to list levels");
     return Response.json(
       { error: { code: "INTERNAL", message: "Something went wrong" } },
       { status: 500 }
