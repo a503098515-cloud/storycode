@@ -65,7 +65,9 @@ export async function POST(req: Request) {
 
   const baseURL = process.env.CLASSROOM_AI_URL;
   const apiKey = process.env.CLASSROOM_AI_KEY;
-  const model = useLightweightModel === true ? "phi4-mini" : process.env.CLASSROOM_AI_MODEL ?? "mistral";
+  const model = useLightweightModel === true
+  ? (process.env.CLASSROOM_AI_LIGHTWEIGHT_MODEL ?? "generate")
+  : (process.env.CLASSROOM_AI_MODEL ?? "generate");
   if (!baseURL || !apiKey) {
     log.warn({ userId }, "Classroom AI is not configured");
     return Response.json(
