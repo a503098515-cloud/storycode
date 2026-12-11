@@ -2,7 +2,9 @@
 
 import { hashPassword, startSession, verifyPassword } from "@project/auth";
 import {
+  SignInAttempt,
   SignIn,
+  SignUp,
   createCredentialUser,
   getUserByUsername,
 } from "@project/domain";
@@ -20,17 +22,25 @@ export async function POST(req: Request) {
     );
   }
 
-  const parsed = SignIn.safeParse(body);
-  if (!parsed.success) {
+  const attempt = SignInAttempt.safeParse(body);
+  if (!attempt.success) {
     return Response.json(
-      { error: { code: "VALIDATION", message: parsed.error.issues[0]?.message ?? "Invalid input" } },
+      { error: { code: "VALIDATION", message: attempt.error.issues[0]?.message ?? "Invalid input" } },
       { status: 400 }
     );
   }
 
-  const { username, password } = parsed.data;
+  const { username, password } = attempt.data;
   let user = await getUserByUsername(username);
   if (user) {
+    const signIn = SignIn.safeParse(attempt.data);
+    if (!signIn.success) {
+      return Response.json(
+        { error: { code: "VALIDATION", message: signIn.error.issues[0]?.message ?? "Invalid input" } },
+        { status: 400 }
+      );
+    }
+
     if (!user.passwordHash) {
       await hashPassword(password);
       return Response.json(
@@ -45,6 +55,14 @@ export async function POST(req: Request) {
       );
     }
   } else {
+    const signUp = SignUp.safeParse(attempt.data);
+    if (!signUp.success) {
+      return Response.json(
+        { error: { code: "VALIDATION", message: signUp.error.issues[0]?.message ?? "Invalid input" } },
+        { status: 400 }
+      );
+    }
+
     const passwordHash = await hashPassword(password);
     try {
       user = await createCredentialUser(username, passwordHash);
