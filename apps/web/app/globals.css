@@ -37,3 +37,13 @@ html {
 body {
 	background-color: transparent;
 }
+
+/* Storybook serif by default; Atkinson Hyperlegible when the player turns on
+   Readable font. The code editor sets its own monospace font either way.
+   docs/specs/accessibility/display-preferences.md */
+.app-font {
+	font-family: var(--font-story), Georgia, serif;
+}
+html[data-font="readable"] .app-font {
+	font-family: var(--font-readable), system-ui, sans-serif;
+}

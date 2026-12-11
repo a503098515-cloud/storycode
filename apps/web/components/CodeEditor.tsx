@@ -1,20 +1,33 @@
 "use client";
 
-// A CodeMirror 6 editor for JavaScript. Controlled-ish: `value` seeds the
-// editor and replaces its text when it changes from outside; edits flow out
-// through `onChange`. Tab is deliberately not bound (no indentWithTab), so the
-// editor is never a keyboard trap.
+// A CodeMirror 6 editor for the player's chosen language. Controlled-ish:
+// `value` seeds the editor and replaces its text when it changes from
+// outside; edits flow out through `onChange`. Tab indents (Python needs it);
+// Escape then Tab leaves the editor, so it is never a keyboard trap. The
+// form shows that hint next to the editor.
 import { useEffect, useRef } from "react";
 import { EditorView, basicSetup } from "codemirror";
+import { keymap } from "@codemirror/view";
+import { indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
+import { python } from "@codemirror/lang-python";
 import { Compartment } from "@codemirror/state";
+import type { Language } from "@project/domain/challenge";
+
+const LANGUAGE_SUPPORT: Record<Language, () => ReturnType<typeof javascript>> = {
+  javascript: () => javascript(),
+  python: () => python(),
+};
 
 interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  language: Language;
   /** id of the visible label element */
   labelledBy: string;
+  /** id of the keyboard hint */
+  describedBy?: string;
 }
 
 const theme = EditorView.theme({
@@ -27,10 +40,11 @@ const theme = EditorView.theme({
   },
 });
 
-export function CodeEditor({ value, onChange, disabled = false, labelledBy }: CodeEditorProps) {
+export function CodeEditor({ value, onChange, disabled = false, language, labelledBy, describedBy }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
+  const languageSupport = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
 
   useEffect(() => {
@@ -45,10 +59,14 @@ export function CodeEditor({ value, onChange, disabled = false, labelledBy }: Co
       parent: host.current,
       extensions: [
         basicSetup,
-        javascript(),
+        keymap.of([indentWithTab]),
+        languageSupport.current.of(LANGUAGE_SUPPORT[language]()),
         theme,
         editable.current.of(EditorView.editable.of(!disabled)),
-        EditorView.contentAttributes.of({ "aria-labelledby": labelledBy }),
+        EditorView.contentAttributes.of({
+          "aria-labelledby": labelledBy,
+          ...(describedBy ? { "aria-describedby": describedBy } : {}),
+        }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onChangeRef.current(update.state.doc.toString());
         }),
@@ -65,6 +83,10 @@ export function CodeEditor({ value, onChange, disabled = false, labelledBy }: Co
   useEffect(() => {
     view.current?.dispatch({ effects: editable.current.reconfigure(EditorView.editable.of(!disabled)) });
   }, [disabled]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: languageSupport.current.reconfigure(LANGUAGE_SUPPORT[language]()) });
+  }, [language]);
 
   useEffect(() => {
     const editor = view.current;

@@ -1,5 +1,7 @@
 import { currentUserId } from "@project/auth";
-import { getLevel, getUser } from "@project/domain";
+import { Language, getLevel, getUser } from "@project/domain";
+import { LanguagePicker } from "@/components/LanguagePicker";
+import { LanguageProvider } from "@/components/LanguageProvider";
 import { LevelList } from "@/components/LevelList";
 import { SignOutButton } from "@/components/SignOutButton";
 import { StoryCodeLogo } from "@/components/StoryCodeLogo";
@@ -22,8 +24,10 @@ export default async function LevelPage({
   const { levelId } = await params;
   const level = await getLevel(levelId);
   if (!level) notFound();
+  const language = Language.catch("python").parse(user.language);
 
   return (
+    <LanguageProvider initial={language}>
     <main className="space-y-8">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-5">
         <StoryCodeLogo className="text-xl font-bold tracking-tight text-neutral-900" />
@@ -40,7 +44,9 @@ export default async function LevelPage({
           <SignOutButton />
         </nav>
       </header>
+      <LanguagePicker />
       <LevelList levelId={level.id} />
     </main>
+    </LanguageProvider>
   );
 }
