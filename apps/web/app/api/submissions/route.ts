@@ -1,5 +1,5 @@
 import { currentUserId } from "@project/auth";
-import { CreateSubmission, createSubmission, listSubmissions } from "@project/domain";
+import { CreateSubmission, SubmissionError, createSubmission, listSubmissions } from "@project/domain";
 import { log } from "@project/log";
 
 export async function GET() {
@@ -55,9 +55,18 @@ export async function POST(req: Request) {
   }
 
   try {
-    const submission = await createSubmission(userId, parsed.data);
-    return Response.json({ submission }, { status: 201 });
+    const { submission, progress } = await createSubmission(userId, parsed.data);
+    return Response.json({ submission, progress }, { status: 201 });
   } catch (err) {
+    if (err instanceof SubmissionError && err.code === "STAGE_NOT_FOUND") {
+      return Response.json({ error: { code: "NOT_FOUND", message: "Stage not found" } }, { status: 404 });
+    }
+    if (err instanceof SubmissionError && err.code === "STAGE_LOCKED") {
+      return Response.json(
+        { error: { code: "STAGE_LOCKED", message: "Finish the earlier stages first" } },
+        { status: 409 }
+      );
+    }
     log.error({ err, userId }, "Failed to create submission");
     // Keep database details in the log, not in the response.
     return Response.json(

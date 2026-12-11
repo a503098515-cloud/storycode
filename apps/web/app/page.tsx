@@ -1,12 +1,14 @@
-// The home page. Lists the available levels and the signed-in user's submissions.
+// The home page: the player's story, stage by stage, in their chosen language.
 // Server Component — queries the database and renders server-side; redirects
 // to /login when there's no session.
 import { currentUserId } from "@project/auth";
-import { getUser, listLevels, listSubmissions } from "@project/domain";
+import { Language, getUser, listLevels, listSubmissions } from "@project/domain";
 import { SignOutButton } from "@/components/SignOutButton";
 import { StoryCodeLogo } from "@/components/StoryCodeLogo";
 import Link from "next/link";
 import { LevelList } from "@/components/LevelList";
+import { LanguagePicker } from "@/components/LanguagePicker";
+import { LanguageProvider } from "@/components/LanguageProvider";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +21,10 @@ export default async function Home() {
   if (!user) redirect("/login"); // stale cookie (e.g. after db:reset)
 
   const [levels, submissions] = await Promise.all([listLevels(), listSubmissions(userId)]);
+  const language = Language.catch("python").parse(user.language);
 
   return (
+    <LanguageProvider initial={language}>
     <main className="space-y-8">
        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-5">
   <StoryCodeLogo className="text-xl font-bold tracking-tight text-neutral-900" />
@@ -66,8 +70,12 @@ export default async function Home() {
           <code className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono">pnpm db:seed</code>.
         </p>
       ) : (
-        <LevelList />
+        <>
+          <LanguagePicker />
+          <LevelList />
+        </>
       )}
     </main>
+    </LanguageProvider>
   );
 }

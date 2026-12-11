@@ -24,3 +24,6 @@ export { LevelIdParam } from "./schemas/level";
 export * from "./schemas/submission";
 export * from "./queries/submission"
 export { ChallengeTests, type ChallengeTestsInput } from "./schemas/challenge";
+export { Language, SetLanguage, LANGUAGES, DEFAULT_LANGUAGE, type SetLanguageInput } from "./schemas/language";
+export { listLevelsWithStages, stageStatuses, type StageStatus } from "./queries/stages";
+export { setLanguage } from "./queries/language";

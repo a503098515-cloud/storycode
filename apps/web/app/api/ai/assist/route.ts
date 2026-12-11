@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { currentUserId } from "@project/auth";
+import { Language } from "@project/domain/challenge";
 import { log } from "@project/log";
 
 const MAX_TEXT_LENGTH = 12000;
@@ -11,13 +12,13 @@ function isString(value: unknown, maxLength = MAX_TEXT_LENGTH): value is string 
 
 type AssistMode = "hint" | "explain";
 
-function buildPrompt(mode: AssistMode, challenge: string, code: string, results: string) {
+function buildPrompt(mode: AssistMode, language: string, challenge: string, code: string, results: string) {
   const task = mode === "explain"
     ? "All supplied tests passed. Break down why the student's code is correct, step by step, in plain language. Refer to the student's actual code and the challenge. Do not propose a different solution or add code."
     : "Give exactly one subtle Socratic question, no more than 25 words, that directs attention to a relevant input, output, or failing expectation. Do not describe the algorithm, list steps, say what to change, include code or pseudocode, provide an exact replacement, or reveal the final answer.";
 
   return [
-    "You are a patient JavaScript coding challenge tutor.",
+    `You are a patient ${language} coding challenge tutor.`,
     task,
     "Do not claim tests passed unless the supplied results say they passed.",
     "Keep the response under 180 words and do not use markdown headings.",
@@ -46,11 +47,13 @@ export async function POST(req: Request) {
   const input = body as Record<string, unknown>;
   const mode = input.mode;
   const useLightweightModel = input.useLightweightModel;
+  const language = Language.safeParse(input.language ?? "javascript");
   const results = typeof input.results === "string" ? input.results : "";
   const resultLines = results.split("\n").map((line) => line.trim()).filter(Boolean);
   const allTestsPassed = resultLines.length > 0 && resultLines.every((line) => /^Test \d+: passed$/.test(line));
   if (
     (mode !== "hint" && mode !== "explain") ||
+    !language.success ||
     (useLightweightModel !== undefined && typeof useLightweightModel !== "boolean") ||
     !isString(input.challenge) ||
     !isString(input.code) ||
@@ -80,7 +83,7 @@ export async function POST(req: Request) {
     const client = new OpenAI({ baseURL, apiKey, timeout: AI_TIMEOUT_MS });
     const completion = await client.chat.completions.create({
       model,
-      messages: [{ role: "user", content: buildPrompt(mode, input.challenge, input.code, input.results) }],
+      messages: [{ role: "user", content: buildPrompt(mode, language.data === "python" ? "Python" : "JavaScript", input.challenge, input.code, input.results) }],
       temperature: 0.2,
       max_tokens: mode === "hint" ? 50 : 220,
     });

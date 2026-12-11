@@ -2,94 +2,150 @@
 type: feature
 ---
 
-# A level with challenge tests grades the player's code in the browser
+# A stage's challenge tests grade the player's code in Python or JavaScript
 
 ## Why
 
 A player learns more when the game tells them whether their code works, not
-only that it was saved. The first level gives a small function to write in a
-real code editor, and unit tests show which inputs give the expected output.
+only that it was saved. Each stage gives a small function to write in a
+real code editor, in the language the player chose, and unit tests show
+which inputs give the expected output. Python is the default because it is
+the usual first language. JavaScript is there for players whose class or
+goals use it. Java, C++ and C are planned (see
+[ADR-0016](../../adr/0016-server-code-runner.md), proposed).
 
 ## Where it lives
 
-- `packages/db/prisma/migrations/0002_level_challenge.sql` — the
-  `Level.starterCode` and `Level.challengeTests` columns
-- `packages/domain/src/schemas/challenge.ts` — `ChallengeTests`, the Zod
-  shape of a level's tests
-- `packages/domain/src/challenge/run-tests.ts` — `runChallengeTests`, the
-  pure grader
-- `packages/domain/src/challenge/index.ts` — the `@project/domain/challenge`
+- `packages/db/prisma/migrations/0004_level_stages.sql`: the
+  `Stage.starterCode` and `Stage.challengeTests` columns
+- `packages/domain/src/schemas/challenge.ts`: `ChallengeTests`, the Zod
+  shape of a stage's tests
+- `packages/domain/src/challenge/run-python.ts` and `run-javascript.ts`:
+  the two graders, which share `deepEqual` and the result shape
+- `packages/domain/src/challenge/signature.ts`: function names and starter
+  code for each language, generated from a stage's signature
+- `packages/domain/src/challenge/results.ts`: the result shape,
+  `deepEqual` and how values are shown in each language
+- `packages/domain/src/schemas/language.ts`: `Language`
+  (`"python" | "javascript"`)
+- `apps/web/app/api/language/route.ts`: `PUT /api/language` saves the
+  player's choice on `User.language`
+- `apps/web/components/LanguageProvider.tsx` and `LanguagePicker.tsx`:
+  the saved choice, shared by every stage on the page, and the radio group
+  above the story
+- `packages/domain/src/challenge/index.ts`: the `@project/domain/challenge`
   entry point, safe to import in the browser
-- `apps/web/lib/challenge.worker.ts` — the Web Worker that runs the grader
-- `apps/web/lib/run-in-worker.ts` — starts the worker and enforces the time limit
-- `apps/web/components/CodeEditor.tsx` — the CodeMirror editor
-- `apps/web/components/SubmissionForm.tsx` — editor, Run tests, submit
-- `apps/web/components/TestResults.tsx` — the live-region summary and per-case results
-- `apps/web/app/api/ai/assist/route.ts` — optional AI assistance through the Classroom API
-- `apps/migrate/src/seed.ts` — seeded levels' stories, starter code, and tests
+- `apps/web/lib/challenge.worker.ts`: the Web Worker that runs JavaScript
+- `apps/web/public/python-worker.mjs`: the module worker that loads Pyodide
+  from `/pyodide/` and runs Python. It is a static file because the
+  Turbopack dev server cannot bundle a module worker that imports Pyodide.
+- `apps/web/lib/run-in-worker.ts`: starts the right worker, keeps the
+  Python one warm, enforces the time limit and grades Python's output
+- `apps/web/scripts/prepare-pyodide.mjs`: copies Pyodide into
+  `public/pyodide/` at build time
+- `apps/web/components/CodeEditor.tsx`: the CodeMirror editor
+- `apps/web/components/SubmissionForm.tsx`: the editor, Run tests and Submit
+- `apps/web/components/TestResults.tsx`: the live-region summary and the
+  result for each case
+- `apps/web/app/api/ai/assist/route.ts`: optional AI help through the
+  Classroom API
+- `apps/migrate/src/story.ts`: every stage's story, challenge and tests
 
 ## Behavior
 
-- The seed includes a second beginner level, "The Coin Counter", which asks
-  players to add two numbers and provides automated test cases.
-- The seed includes a third beginner level, "Even Steps", which asks players
-  to determine whether an integer is even and provides automated test cases.
-
-- A level's `challengeTests` is either `null` or
-  `{ functionName, cases: [{ args, expected }] }`, with 1–50 cases.
-  `functionName` is a JavaScript identifier. `GET /api/levels` returns
-  `starterCode` and `challengeTests` with the rest of the row.
-- Every level's solution box is a CodeMirror editor with JavaScript
-  highlighting. It starts with the level's `starterCode`, or empty when that
-  is `null`. Tab moves focus out of the editor, so it is not a keyboard trap.
-- Each level appears on its own page. After every challenge test passes, a
-  next-level arrow appears; editing the code clears the pass result and hides
-  the arrow. The result is client-side state and is not persisted.
-- When a level has `challengeTests`, the form shows a **Run tests** button.
-  Running the tests:
-  1. evaluates the player's code in a fresh Web Worker, in strict mode;
-  2. calls `functionName(...args)` once per case, in order;
-  3. passes a case when the return value deeply equals `expected`
-     (primitives use `Object.is`; arrays and plain objects are compared
-     member by member);
-  4. reports each case as passed, failed (with expected and actual values),
-     or errored (with the thrown message).
-- A syntax error, or code that never defines `functionName`, fails every case
-  with one message that says what went wrong.
+- The player picks a language with the **Language** control above the
+  story, a radio group: **Python** (the default) and **JavaScript**. The
+  choice is saved on the player's account (`User.language`) as soon as it
+  changes, so it follows them to other devices. It applies to every stage.
+  If saving fails, the choice switches back and the control says why.
+- Both languages run in the player's browser.
+- Every stage has `challengeTests`:
+  `{ functionName, signature, cases: [{ args, expected }] }`, with 1–50
+  cases.
+  - `functionName` is written in snake_case (`is_even`). Python uses it as
+    written. JavaScript uses camelCase (`isEven`).
+  - `signature` gives each parameter's name and type and the return type,
+    from `int`, `bool`, `string`, `int[]`, `string[]` and
+    `map<string,int>`.
+  - `args` and `expected` are JSON values, shared by both languages, so
+    the tests are written once. Every case must match the signature; the
+    schema rejects one that does not.
+- Starter code for each language is generated from the signature: Python
+  gets type hints (`def is_even(n: int) -> bool:`) and JavaScript a JSDoc
+  comment, each with a "your code here" comment. A stage can override it
+  with its own `starterCode[language]`.
+- The solution box is a CodeMirror editor with highlighting and indentation
+  for the chosen language. A visible label above the editor names the
+  language, and the editor's accessible name is "Your solution (<language>)".
+  The editor starts with that language's starter code. Tab indents, as
+  Python needs. Pressing Esc and then Tab moves focus out of the editor, so
+  it is not a keyboard trap, and a hint under the label says so.
+- Switching language swaps the editor to that language. Code typed in the
+  other languages is kept for the stage until the page is reloaded, so
+  switching back loses nothing. Results clear without an announcement, and
+  the challenge text shows the function name in the new language's style.
+- For Python, the runtime loads in the background when a stage's editor
+  first appears. Pressing Run tests before it has loaded shows "Loading
+  Python…" in the results live region, and the run then starts by itself.
+  JavaScript needs no download.
+- The form shows a **Run tests** button.
+  Running the tests calls the function once per case, in order, and passes
+  a case when the return value deeply equals `expected` (arrays and objects
+  are compared member by member). Each case is reported as passed, failed
+  (with expected and actual values) or errored (with the error message).
+  - **Python**: the code runs in a fresh namespace. `functionName(*args)`
+    is called with JSON converted to Python (`null` becomes `None`, arrays
+    become lists, objects become dictionaries). The return value is
+    converted back (tuples become lists). Values are shown in Python
+    notation (`True`, `None`, `['a', 'b']`). Errors show the last line of
+    the traceback (`ZeroDivisionError: division by zero`).
+  - **JavaScript**: the code runs in strict mode, primitives are compared
+    with `Object.is`, and values are shown as JSON.
+- A syntax error, or code that never defines the function, fails every case
+  with one message that says what went wrong, including a line number
+  wherever the language reports one.
 - A run that takes more than 2 seconds is stopped. Every case fails with a
-  "took too long" message, so an infinite loop never freezes the page.
-- **Submit solution** on a level with tests runs the tests first. It then
-  posts the code with `isPassed: true` only when every case passed. On a
-  level without tests, submit posts `isPassed: false`, as before.
+  "took too long" message, so an infinite loop never freezes the page. The
+  next run starts a new worker (for Python, that means loading Python
+  again).
+- **Submit solution** runs the tests first. It then posts the code with
+  `isPassed: true` only when every case passed. A passing submission saves
+  progress (see [stages.md](stages.md)), whichever language it was
+  written in. The submission records its `language`.
 - Results are announced to screen readers through a `role="status"` live
   region (`TestResults`) that is in the page from the first render and empty
   until a run starts. It says "Running tests…" when a run starts, then
   "N of M tests passed." Every run is announced, even when the result is the
   same as the last one, because "Running tests…" comes between. Editing the
   code clears the results without announcing anything.
-- The per-case results follow the buttons in reading order. Each case is a
-  list item that starts with "Passed:" or "Failed:" in text, not only a
-  ✓/✗ icon.
+- The results for each case come after the buttons in reading order. Each
+  case is a list item that starts with "Passed:" or "Failed:" in text, not
+  only a ✓/✗ icon.
 - While tests run or a submission is in flight, Run tests and Submit are
   `aria-disabled`, not `disabled`, so focus stays on the button that was
-  pressed. Submit outcomes and errors are announced through a second
-  always-present `role="status"` region.
+  pressed. They keep a visible focus outline. Submit outcomes and errors
+  are announced through a second `role="status"` region that is always
+  present.
 - When `challengeTests` does not match the `ChallengeTests` shape, the form
-  says the tests could not be loaded and does not offer Run tests. Submitting
-  still works and posts `isPassed: false`.
-- After a test run, the form offers one optional AI action. When tests
+  says the stage's tests couldn't be loaded and does not offer Run tests.
+  Submitting still works and posts `isPassed: false`.
+- After a test run, the form offers one optional AI action. While tests
   are still failing it is **Small nudge**, which asks the configured
   Classroom API for one short conceptual question without code or
-  step-by-step instructions. Once all challenge tests pass, it becomes
-  **Explain this**, which breaks down why the submitted code is correct. The
-  current challenge, code, and test results are sent only to the configured
-  Classroom API; no AI response is stored with the submission. The **Use
-  Phi-4 mini (lighter)** checkbox selects `phi4-mini` instead of the configured
-  default model and is remembered in this browser. The Classroom API uses an
-  OpenAI-compatible chat completions endpoint.
-- If the Classroom API is unavailable or not configured, the existing
-  challenge and submission flow still work and the UI shows a brief
-  unavailable message.
+  step-by-step instructions. Once every test passes, it becomes **Explain
+  this**, which breaks down why the submitted code is correct. The prompt
+  names the language. The current challenge, code and test results are
+  sent only to the configured Classroom API (an OpenAI-compatible chat
+  completions endpoint). No AI response is stored with the submission. The
+  **Use Phi-4 mini (lighter)** checkbox selects the lightweight model instead of the
+  configured default model, and this browser remembers the choice. The AI
+  answer is announced through a `role="status"` region that is always
+  present in the AI help section.
+- If Python cannot load (for example the download fails), every case fails
+  with "Python couldn't load…", and JavaScript still works.
+- If the Classroom API is unavailable or not configured, the challenge and
+  submission flow still work and the UI shows a short "unavailable"
+  message.
 
 ## UI states
 
@@ -99,101 +155,125 @@ run until the code changes.
 ```mermaid
 stateDiagram-v2
   [*] --> idle
+  idle --> loadingPython: Run tests (Python not loaded)
+  loadingPython --> running: Python ready
   idle --> running: Run tests
   running --> idle: results shown
   idle --> submitting: Submit (runs tests first)
   submitting --> idle: 201, results stay visible
-  submitting --> error: 400 / 500 / network
+  submitting --> error: 400 / 409 / 500 / network
+  idle --> idle: switch language (results cleared)
   error --> submitting: Submit
   error --> idle: edit code
 ```
 
 ## Examples
 
-Level 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
-Level 2 asks for `add(a, b)` that returns the sum of two numbers.
-Level 3 asks for `isEven(number)` and tests zero, positive even and odd
-numbers, and a negative even number.
+Level 1, stage 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
+Examples are Python unless marked.
 
 | State / input | Behavior |
 |---|---|
-| `function greet(n) { return "Hello, " + n + "!"; }` | 3/3 pass; submit stores `isPassed: true` |
-| `function greet(n) { return "Hi " + n; }` | 3/3 fail, each showing expected vs actual; `isPassed: false` |
-| `function greet(n) { throw new Error("nope") }` | each case errors with `nope` |
-| `function greet(n) {` (syntax error) | every case fails with the syntax error message |
+| `def greet(name):\n    return f"Hello, {name}!"` | 3/3 pass; submit stores `isPassed: true` |
+| `def greet(name):\n    return "Hi " + name` | 3/3 fail, each showing expected vs actual; `isPassed: false` |
+| `def greet(name):\n    raise ValueError("nope")` | each case errors with `ValueError: nope` |
+| `def greet(name)` (missing colon) | every case fails with `SyntaxError` and its line number |
 | Code defines `hello`, not `greet` | every case fails: "`greet` is not defined as a function" |
-| `function greet() { while (true) {} }` | stopped after 2 s; every case fails as "took too long" |
-| `function add(a, b) { return a + b; }` on level 2 | 3/3 pass |
-| `function isEven(n) { return n % 2 === 0; }` on level 3 | 4/4 pass |
-| Expected `[1, 2]`, actual `[1, 2]` | passes (deep equality, not `===`) |
+| `def greet(name):\n    while True: pass` | stopped after 2 s; every case fails as "took too long" |
+| `def is_even(n):\n    return n % 2 == 0` on level 3, stage 1 | 4/4 pass |
+| Switch to JavaScript on level 1, stage 1 | editor shows `function greet(name) {…}`, label "Your solution (JavaScript)"; results cleared |
+| `` function greet(n) { return `Hello, ${n}!`; } `` (JavaScript) | 3/3 pass; submission stored with `language: "javascript"` |
+| Switch back to Python | the Python code typed earlier is still there |
+| Choose JavaScript, sign in on another device | JavaScript is already selected |
+| Expected `[1, 2]`, function returns `(1, 2)` | passes (the tuple becomes a list) |
+| Expected `null`, function has no `return` | passes (`None` is `null`) |
+| First Run tests on a new device | "Loading Python…", then "Running tests…", then the summary |
 
 ## Verify
 
-- `pnpm test`: `packages/domain/tests/run-challenge-tests.test.ts` covers the
-  grader and `challenge-schema.test.ts` covers the shape.
-- `pnpm test:integration`: `tests/integration/levels.test.ts` stores a level
-  with `challengeTests` and reads it back.
-- `pnpm typecheck`, `pnpm build`.
-- Browser drill (with `pnpm dev`, then `pnpm --filter @project/migrate seed`): on level 1, run the
-  starter code (all fail), the correct solution (all pass), and
-  `while(true){}` (stopped at 2 s, page stays responsive). Submit the
-  passing solution and check that `GET /api/submissions` shows
-  `isPassed: true`.
-- On level 2, run `function add(a, b) { return a + b; }` and verify all
-  three tests pass; run `function add(a, b) { return a - b; }` and verify
-  the failing cases are identified.
-- On level 3, run `function isEven(n) { return n % 2 === 0; }` and verify
-  all four tests pass; run `function isEven(n) { return n > 0; }` and verify
-  the failing cases are identified.
-- Keyboard drill: Tab into the editor, type, then Tab out to Run tests.
-  Press Enter: focus stays on Run tests while the tests run.
-- Screen-reader drill (VoiceOver or NVDA): Run tests announces "Running
-  tests…" then the summary; running again with the same code announces it
-  again; reading forward from the buttons reaches each case.
-- `pnpm test` also runs `apps/web/tests/test-results.test.tsx`, which finds
-  the live region by role and checks it is the same element before and
-  after a run.
-- Optional AI drill: configure the Classroom API URL and key, open a
-  challenge, run a failing solution, select **Use Phi-4 mini (lighter)** and
-  use **Small nudge**; verify the model responds. Run a passing solution and
-  use **Explain this** with the checkbox off. Without Classroom API
-  configuration, confirm the normal test and submit actions still work.
+- `pnpm test`: `packages/domain/tests/run-python.test.ts` runs the Python
+  grader against Pyodide in Node, `run-javascript.test.ts` the JavaScript
+  one, and `challenge-schema.test.ts` covers the shape.
+- `pnpm test`: `apps/web/tests/test-results.test.tsx` finds the live region
+  by role and checks that it is the same element before and after a run. It
+  checks that Submit keeps focus and `aria-disabled` while submitting, and
+  that the AI answer region is present before an answer arrives.
+- `pnpm test`: `packages/domain/tests/signature.test.ts` checks the
+  function names and generated starter code for both languages.
+- `pnpm test:integration`: `tests/integration/story.test.ts` grades a
+  reference solution for every seeded stage in both languages, and checks
+  that the starter code fails.
+- `pnpm typecheck`, `pnpm build`. `apps/web/public/pyodide/` is filled by
+  the build.
+- Browser drill (with `pnpm dev`, then `pnpm db:seed`): on level 1,
+  stage 1, check that the editor is labelled "Your solution (Python)".
+  Run the starter code (all fail), the correct solution (all pass),
+  `while True: pass` (stopped at 2 s, page stays responsive) and a missing
+  colon (`SyntaxError` with its line). With a cold cache (DevTools →
+  disable cache), see "Loading Python…" first. Switch to JavaScript, pass
+  a stage, reload, and check that JavaScript is still selected.
+- Keyboard drill: Tab into the editor, type, press Tab (it indents), then
+  Esc and Tab to reach Run tests.
+  Press Enter: focus stays on Run tests while the tests run. Tab to Submit
+  and press Enter: focus stays on Submit, and its outline stays visible.
+- Screen-reader drill (VoiceOver or NVDA): the editor is read as "Your
+  solution (Python)". Run tests announces "Running tests…" and then the
+  summary. Running again with the same code announces it again. Reading
+  forward from the buttons reaches each case.
+- Optional AI drill: configure the Classroom API URL and key. Run a
+  failing solution, select **Use Phi-4 mini (lighter)** and use **Small
+  nudge**: the screen reader reads the answer. Run a passing solution and
+  use **Explain this** with the checkbox off. Without the Classroom API
+  configured, the normal test and submit actions still work.
 
 ## Constraints & decisions
 
-- Code runs in the player's browser, not on the server, and `isPassed` is
-  self-reported by the client. See
-  [ADR-0012](../../adr/0012-client-side-challenge-runner.md).
-- Tests are data (JSON args and expected values), not code. So the server
-  never stores or evaluates test code, and the grader can only compare JSON
-  values. Challenges that need `undefined`, functions, or class instances as
-  expected values are not supported.
+- Code runs in the player's browser (Pyodide for Python), not on the
+  server, and `isPassed` is reported by the client. See
+  [ADR-0015](../../adr/0015-python-runner-pyodide.md).
+- Tests are data (JSON arguments and expected values), not code. The server
+  never stores or runs test code, and the grader can only compare JSON
+  values. Challenges whose expected value is a set, a class instance or a
+  float compared with a tolerance are not supported.
+- Tests are shared JSON plus a typed signature, so a stage is written
+  once for every language. Adding a language (Java, C++ and C are proposed
+  in ADR-0016) means a grader, a starter template and a CodeMirror
+  package, with no content rewrite.
+- Tab indents rather than leaving the editor, because Python code depends
+  on indentation. CodeMirror's Esc-then-Tab escape keeps the editor from
+  being a keyboard trap.
+- The Python worker stays loaded between runs, so only the first run waits
+  for the download. JavaScript gets a fresh worker for each run, as before.
+- The editor's label and accessible name always name the language, so the
+  player never has to guess.
+- The language is saved on the account, not in the browser, because it is
+  part of how the player learns, not a display setting.
 - `@project/domain/challenge` is a separate entry point, because the main
-  `@project/domain` index imports Prisma and cannot be bundled for the browser.
-- The editor uses the official `codemirror` packages with a small wrapper,
+  `@project/domain` index imports Prisma and cannot be bundled for the
+  browser.
+- The editor uses the official `codemirror` packages
+  (`@codemirror/lang-python` and `lang-javascript`) with a small wrapper,
   not a third-party React binding.
 - The 2-second limit applies to the whole run, not to each case. The clock
-  starts when the worker has loaded, so a slow first load in dev isn't
-  counted against the player.
-- A syntax error message comes from the engine compiling the wrapped code,
-  so it can name a token past the player's last line (an unclosed `{`
-  reports `Unexpected token ')'`). Showing a precise location would need a
-  separate parser.
+  starts once Python has loaded, so a slow first download is not counted
+  against the player.
 
 ## Out of scope
 
 - Server-side grading, or checking `isPassed` on the server: see the ADR.
-- Persisting test completion or enforcing progression on direct URL visits.
-- Capturing `console.log` output, languages other than JavaScript, and tests
-  or starter code for levels after level 3.
+- Stages, unlocking and saved progress: see [stages.md](stages.md).
+- Capturing printed output, reading input (`input()`), third-party
+  packages, and languages other than Python and JavaScript (Java, C++ and
+  C: see ADR-0016, proposed).
 - Storing submissions: see [submissions.md](../submissions/submissions.md).
 - Automatic code changes and AI help before a test run.
 
 ## Optional Classroom API setup
 
 Set `CLASSROOM_AI_URL` and `CLASSROOM_AI_KEY` in the web app environment to
-connect an OpenAI-compatible Classroom API. The default model is `mistral`;
-set `CLASSROOM_AI_MODEL` to use a different default. Select **Use Phi-4 mini
-(lighter)** in the challenge form to request `phi4-mini`; the preference is
+connect an OpenAI-compatible Classroom API. Both models default to
+`generate`; set `CLASSROOM_AI_MODEL` for the default model and
+`CLASSROOM_AI_LIGHTWEIGHT_MODEL` (for example `phi4-mini`) for the model
+used when **Use Phi-4 mini (lighter)** is selected in the challenge form; the preference is
 stored in the browser. The feature is optional: the rest of the challenge
 works normally when the Classroom API is unavailable.

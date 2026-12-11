@@ -23,7 +23,7 @@ describe("POST /api/progress", () => {
       data: { name: "Progress User", username: "progress-happy", email: "progress-happy@example.com" },
     });
     const level = await db.prisma.level.create({
-      data: { title: "Intro", storyText: "Begin.", codingChallenge: "Print 1", order: 1 },
+      data: { title: "Intro", storyText: "Begin.", concept: "Basics", order: 1 },
     });
     currentUserId = user.id;
 
@@ -47,7 +47,7 @@ describe("POST /api/progress", () => {
       data: { name: "Progress Read User", email: "progress-read@example.com" },
     });
     const level = await db.prisma.level.create({
-      data: { title: "Read", storyText: "Continue.", codingChallenge: "Print 2", order: 2 },
+      data: { title: "Read", storyText: "Continue.", concept: "More", order: 2 },
     });
     currentUserId = user.id;
     await db.prisma.user.update({ where: { id: user.id }, data: { currentLevelId: level.id } });
