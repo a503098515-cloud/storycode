@@ -15,8 +15,9 @@ submit code. The catalog is read-only content shared by every user.
 - `apps/web/app/api/levels/[levelId]/route.ts` — `GET /api/levels/:levelId`
 - `packages/domain/src/schemas/level.ts` — `LevelIdParam` validation
 - `packages/domain/src/queries/levels.ts` — `listLevels`, `getLevel`
-- `apps/web/components/LevelList.tsx` — client component that renders the list
-- `apps/web/app/page.tsx` — renders `LevelList` on the home page
+- `apps/web/components/LevelList.tsx` — client component that renders one level
+- `apps/web/app/page.tsx` — renders the first level on the home page
+- `apps/web/app/levels/[levelId]/page.tsx` — renders an individual level route
 
 ## Behavior
 
@@ -29,6 +30,12 @@ submit code. The catalog is read-only content shared by every user.
 - An unknown `levelId` returns 404 `NOT_FOUND`, never 403.
 - Unexpected failures (such as the database being down) return 500 `INTERNAL`
   with a generic message. Raw errors are never sent to the client.
+- The home page renders the first level. Each level also has its own
+  `/levels/:levelId` page, showing only that level's story and challenge.
+- A previous-level arrow links to the preceding page. A next-level arrow is
+  shown only after every challenge test for the current code passes; editing
+  the code clears that pass state and hides the arrow again.
+- The level pages do not show stage locks or a stage-progress preview.
 
 ## UI states
 
@@ -77,8 +84,8 @@ stateDiagram-v2
 - The list returns full rows, including story and challenge text. There is no
   pagination, because the catalog is small.
 - A 401 gets its own `signedOut` stop, because Retry would loop forever.
-- The home page still loads levels on the server for `ProgressForm`, and
-  `LevelList` fetches them again in the browser.
+- The home page still loads levels on the server for its count, and `LevelList`
+  fetches them again in the browser.
 - The home page's own "No levels" message shows before `LevelList` mounts, so
   `LevelList`'s empty state is only reachable there in a race.
 

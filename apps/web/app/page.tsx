@@ -6,7 +6,6 @@ import { getUser, listLevels, listSubmissions } from "@project/domain";
 import { SignOutButton } from "@/components/SignOutButton";
 import { StoryCodeLogo } from "@/components/StoryCodeLogo";
 import Link from "next/link";
-import { ProgressForm } from "@/components/ProgressForm";
 import { LevelList } from "@/components/LevelList";
 import { redirect } from "next/navigation";
 
@@ -67,10 +66,7 @@ export default async function Home() {
           <code className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono">pnpm db:seed</code>.
         </p>
       ) : (
-        <>
-          <ProgressForm levels={levels} currentLevelId={user.currentLevelId} />
-          <LevelList />
-        </>
+        <LevelList />
       )}
     </main>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { SubmissionForm } from "@/components/SubmissionForm";
 
 
@@ -16,11 +17,12 @@ type Level = {
 
 type Status = "loading" | "ready" | "signedOut" | "error";
 
-export function LevelList() {
+export function LevelList({ levelId }: { levelId?: string }) {
   const [status, setStatus] = useState<Status>("loading");
   const [levels, setLevels] = useState<Level[]>([]);
   const [message, setMessage] = useState("");
   const [attempt, setAttempt] = useState(0); // bump to refetch
+  const [passed, setPassed] = useState(false);
 
   useEffect(() => {
     let cancelled = false; // ignore a late response if the component unmounted
@@ -122,94 +124,89 @@ export function LevelList() {
     );
   }
 
+  const selectedIndex = levelId ? levels.findIndex((level) => level.id === levelId) : 0;
+  const level = levels[selectedIndex];
+  if (!level) {
+    return (
+      <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <p className="font-medium text-red-800">This level isn’t available.</p>
+        <Link href="/" className="mt-3 inline-block text-sm font-semibold text-indigo-700 hover:underline">
+          Return to the first level
+        </Link>
+      </div>
+    );
+  }
+
+  const previousLevel = selectedIndex > 0 ? levels[selectedIndex - 1] : null;
+  const nextLevel = levels[selectedIndex + 1];
+
   return (
     <section aria-labelledby="levels-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 id="levels-heading" className="text-lg font-semibold text-neutral-900">Your challenges</h2>
-          <p className="mt-1 text-sm text-neutral-500">Pick a challenge to continue your learning path.</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            Level {level.order} of {levels.length}
+          </p>
+          <h2 id="levels-heading" className="mt-1 text-lg font-semibold text-neutral-900">
+            {level.title}
+          </h2>
         </div>
-        <span className="text-sm text-neutral-500">{levels.length} available</span>
       </div>
-      <ol className="space-y-4">
-        {levels.map((level) => (
-          <li key={level.id} className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm transition hover:border-neutral-300 sm:p-5">
-            <article aria-labelledby={`level-title-${level.id}`} className="space-y-4">
-              <header className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-bold text-indigo-700">
-                  {level.order}
-                </span>
-                <div className="min-w-0 pt-0.5">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Level {level.order}</p>
-                  <h3 id={`level-title-${level.id}`} className="mt-1 text-lg font-semibold text-neutral-900">
-                    {level.title}
-                  </h3>
-                </div>
-              </header>
-              {/* This is only a preview. Stage progress is not saved yet. */}
-              <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-neutral-800">Stage progress</p>
-                    <p className="mt-0.5 text-xs text-neutral-500">Three steps in this level</p>
-                  </div>
-                  <p className="text-xs text-neutral-500">Preview only · progress isn&apos;t saved</p>
-                </div>
-                <ol
-                  aria-label="Three-stage progress preview"
-                  className="relative mt-5 grid grid-cols-3 before:absolute before:left-[16.666%] before:right-[16.666%] before:top-4 before:h-px before:bg-neutral-300"
-                >
-                  {[1, 2, 3].map((stage) => {
-                    const isCurrent = stage === 1;
-                    return (
-                      <li
-                        key={stage}
-                        aria-current={isCurrent ? "step" : undefined}
-                        aria-disabled={!isCurrent}
-                        className="z-10 flex flex-col items-center text-center"
-                      >
-                        <span
-                          className={`flex size-8 items-center justify-center rounded-full text-sm font-semibold ${
-                            isCurrent
-                              ? "bg-indigo-600 text-white ring-4 ring-indigo-100"
-                              : "border border-neutral-300 bg-white text-neutral-400"
-                          }`}
-                        >
-                          {isCurrent ? (
-                            stage
-                          ) : (
-                            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3.5">
-                              <rect x="3.25" y="7" width="9.5" height="6.25" rx="1.25" stroke="currentColor" strokeWidth="1.5" />
-                              <path d="M5.25 7V5a2.75 2.75 0 0 1 5.5 0v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                            </svg>
-                          )}
-                        </span>
-                        <span className={`mt-2 text-xs font-semibold ${isCurrent ? "text-indigo-700" : "text-neutral-500"}`}>
-                          Stage {stage}
-                        </span>
-                        <span className={`mt-0.5 text-[11px] ${isCurrent ? "text-indigo-600" : "text-neutral-400"}`}>
-                          {isCurrent ? "Current · 1/3" : "Locked"}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-              <p className="leading-7 text-neutral-600">{level.storyText}</p>
-              <div className="rounded-lg bg-neutral-50 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Your challenge</p>
-                <p className="mt-1 text-sm leading-6 text-neutral-700">{level.codingChallenge}</p>
-              </div>
-              <SubmissionForm
-                levelId={level.id}
-                challenge={level.codingChallenge}
-                starterCode={level.starterCode}
-                challengeTests={level.challengeTests}
-              />
-            </article>
-          </li>
-        ))}
-      </ol>
+      <article aria-labelledby={`level-title-${level.id}`} className="space-y-4 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
+        <p id={`level-title-${level.id}`} className="leading-7 text-neutral-600">{level.storyText}</p>
+        <div className="rounded-lg bg-neutral-50 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Your challenge</p>
+          <p className="mt-1 text-sm leading-6 text-neutral-700">{level.codingChallenge}</p>
+        </div>
+        <SubmissionForm
+          levelId={level.id}
+          challenge={level.codingChallenge}
+          starterCode={level.starterCode}
+          challengeTests={level.challengeTests}
+          onTestsPassedChange={setPassed}
+        />
+      </article>
+      <LevelNavigation
+        previousHref={previousLevel ? `/levels/${previousLevel.id}` : null}
+        nextHref={nextLevel && passed ? `/levels/${nextLevel.id}` : null}
+        nextTitle={nextLevel?.title}
+        currentOrder={level.order}
+        total={levels.length}
+      />
     </section>
+  );
+}
+
+function LevelNavigation({
+  previousHref,
+  nextHref,
+  nextTitle,
+  currentOrder,
+  total,
+}: {
+  previousHref: string | null;
+  nextHref: string | null;
+  nextTitle?: string;
+  currentOrder: number;
+  total: number;
+}) {
+  return (
+    <nav aria-label="Level navigation" className="flex items-center justify-between">
+      {previousHref ? (
+        <Link href={previousHref} aria-label="Previous level" title="Previous level" className="flex size-10 items-center justify-center rounded-full border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-5">
+            <path d="m14.5 5-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Link>
+      ) : <span />}
+      <span className="text-sm text-neutral-500">{currentOrder} / {total}</span>
+      {nextHref ? (
+        <Link href={nextHref} aria-label={`Next level: ${nextTitle}`} title={`Next level: ${nextTitle}`} className="flex size-10 items-center justify-center rounded-full bg-indigo-600 text-white hover:bg-indigo-700">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-5">
+            <path d="m9.5 5 7 7-7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Link>
+      ) : <span />}
+    </nav>
   );
 }
