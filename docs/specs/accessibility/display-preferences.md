@@ -16,8 +16,8 @@ text alternatives so screen-reader users get the same story.
 ## Where it lives
 
 - `apps/web/components/DisplaySettings.tsx`: the **Readable font** and
-  **Sound effects** switches, shown in the page header on every page
-  (including the login page)
+  **Sound effects** switches, in a "Display settings" bar at the top of
+  every page (including the login page), rendered by the root layout
 - `apps/web/lib/preferences.ts`: reads and writes the two preferences in
   `localStorage`, and keeps the `<html>` attributes in step with them
 - `apps/web/lib/chime.ts`: `playSuccessChime()`, made with the Web Audio
@@ -28,31 +28,35 @@ text alternatives so screen-reader users get the same story.
 - `apps/web/components/SubmissionForm.tsx`: plays the chime after a passing
   run or submission
 - `apps/web/tests/display-preferences.test.tsx` and
-  `apps/web/tests/image-alt.test.ts`
+  `apps/web/tests/image-alt.test.tsx`
 
 ## Behavior
 
 ### Readable font
 
 - **Readable font** is a switch (`<button role="switch" aria-checked>`).
-  Its accessible name is "Readable font". It is off by default.
+  Its accessible name is "Readable font". It is off by default. It also
+  shows "On" / "Off" as text, so the state does not rely on color.
 - When it is on, the whole app, story text included, uses Atkinson
   Hyperlegible, a sans-serif font designed for low-vision readers, in place
   of Fraunces. The code editor keeps its monospace font either way. Font
   size and layout do not change.
-- The choice is saved in this browser and applied before the first paint
-  on every page. Reloading never flashes the other font.
+- The choice is saved in this browser (`localStorage`
+  `storycode.readableFont`) and applied before the first paint on every
+  page. Reloading never flashes the other font.
 - The switch works with a mouse, with Tab then Space or Enter, and is read
   as "Readable font, switch, on/off".
 
 ### Success chime
 
 - **Sound effects** is a switch with the accessible name "Sound effects".
-  It is **on** by default and saved in this browser.
+  It is **on** by default and saved in this browser (`localStorage`
+  `storycode.soundEffects`).
 - When it is on, a short two-note chime (under half a second, at moderate
   volume) plays when:
   - Run tests finishes with every case passing, or
-  - a submission is saved with `isPassed: true`.
+  - a submission is saved with `isPassed: true`. Submit runs the tests
+    first, but the chime plays once, after the save.
 - It never plays for a partial pass, a failure, an error or a timeout.
 - The chime always comes with the existing text announcement ("3 of 3 tests
   passed." / "Submitted — every test passed!"). It never replaces it, so a
@@ -86,12 +90,15 @@ text alternatives so screen-reader users get the same story.
 
 - `pnpm test`: `display-preferences.test.tsx` finds each switch by role and
   name, toggles it, and checks `aria-checked`, the `<html data-font>`
-  attribute and the saved value. It also checks that the chime function is
-  called on a full pass and not on a partial pass. `image-alt.test.ts`
-  scans `apps/web` for images without `alt`.
+  attribute, the saved value, the before-paint script and blocked storage.
+  With a stand-in for Web Audio, it checks that the chime plays on a full
+  pass, once per passing submission, and not on a partial pass, with sound
+  off, or without Web Audio. `image-alt.test.tsx` scans `apps/web` for
+  images without `alt`, and checks that the scan catches one.
 - `pnpm typecheck`, `pnpm build`.
 - Keyboard drill: Tab to each switch from the top of the page and press
-  Space. The state changes, and focus stays on the switch.
+  Space. The state changes, and focus stays on the switch. (On the login
+  page the username box has focus first; Shift+Tab reaches the switches.)
 - Screen-reader drill (NVDA or VoiceOver): each switch is read with its
   name, role and state. A passing run is still announced in text with sound
   off.

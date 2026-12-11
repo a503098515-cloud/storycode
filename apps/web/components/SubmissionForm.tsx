@@ -20,6 +20,7 @@ import { CodeEditor } from "@/components/CodeEditor";
 import { useLanguage } from "@/components/LanguageProvider";
 import { TestResults } from "@/components/TestResults";
 import { preloadPython, runTests, type RunPhase } from "@/lib/run-in-worker";
+import { playSuccessChime } from "@/lib/chime";
 
 type FormStatus = "idle" | "running" | "submitting" | "error";
 type AssistStatus = "idle" | "loading" | "error";
@@ -121,7 +122,9 @@ export function SubmissionForm({ stageId, challenge, starterCode, challengeTests
     if (!runnable || isEmpty || isBusy) return;
     setStatus("running");
     setSavedMessage(null);
-    setResult(await run(runnable));
+    const outcome = await run(runnable);
+    setResult(outcome);
+    if (outcome.passed) playSuccessChime();
     setStatus("idle");
   }
 
@@ -167,6 +170,8 @@ export function SubmissionForm({ stageId, challenge, starterCode, challengeTests
         : "Code submitted successfully!";
       const unlocked = progress ? progressMessage(progress) : null;
       setSavedMessage(unlocked ? `${base} ${unlocked}` : base);
+      // One chime per submit, once it's saved (not also after its test run).
+      if (isPassed) playSuccessChime();
       if (progress) onSubmitted?.(progress);
     } catch (err) {
       setStatus("error");
