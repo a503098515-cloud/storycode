@@ -1,37 +1,43 @@
-# type: profile
+---
+type: feature
+---
+# Signed-in user profile
 
-# Why
-Users that are signed in will be able to view their profile, showing their credentials such as their name, emails and current level. 
+## Why
+Signed-in users need a clear view of their account identity and the methods available to sign in.
 
-# Where it lives 
-- apps/web/components/profile.tsx
-- apps/web/app/profile/page.tsx
-- packages/domain/src/queries/identities.ts
-- apps/web/app/api/auth/login/route.ts
+## Where it lives
+- `apps/web/app/profile/page.tsx`
+- `apps/web/components/profile.tsx`
+- `packages/domain/src/queries/users.ts`
+- `packages/auth/`
 
+## Behavior
+- The Profile page gets identity from the server-side session and loads only that user's profile.
+- Signed-out visitors and sessions whose user no longer exists are redirected to `/login`.
+- The profile shows the user's name, available username and email, and available sign-in methods: username/password, Google, and/or GitHub.
+- When the user's profile email is absent, the profile uses an email from one of that user's OAuth accounts when available.
+- The current level remains visible. Internal user IDs and unavailable optional details are not displayed.
 
+## Examples
 
-# Behaviour
-The profile button renders a user's profile information when requested. It starts as an empty state. Once the button is pressed. It submits a GET request to api/identities/me. 
-
-If the response comes back as error due to no user id or user not found, it redirects the request to api/auth/login. 
-If user is found, a 201 is returned and the user profile is rendered
-
-```mermaid
-stateDiagram-v2
-  [*] --> empty
-  empty --> submitting: load profile
-  submitting --> error: no userId
-  submitting --> error: user not found
-  submitting --> ready: user found
-  error --> [*]: redirect to /login
-  ready --> [*]: render profile
-
-```
-
-# Example
-| State           |   Behaviour/Results |
+| State / input | Behavior |
 |---|---|
-|Not signed in | A 401 is returned and redirected to the user sign in page|
-|Wrong user id | A 401 is returned and redirected to the user sign in page
-|Signed in user | A 201 is returned and page rendered|
+| Signed-in user with a username and password | Profile shows the name, username, and username/password sign-in method. |
+| Signed-in user with Google and an OAuth email but no profile email | Profile shows Google and the OAuth email. |
+| Signed-in user with no optional email or username | Profile omits those fields and still shows the available sign-in method. |
+| Signed-out visitor opens Profile | Visitor is redirected to `/login`. |
+
+## Verify
+- Run `pnpm test`, `pnpm typecheck`, and `pnpm build`.
+- Manually open Profile using credential and OAuth accounts and verify the displayed methods/details match the signed-in account.
+- Open Profile while signed out and verify redirection to `/login`.
+
+## Constraints & decisions
+- The page uses the authenticated server session; it does not accept a client-selected user ID.
+- OAuth account emails are used only as a display fallback and do not link accounts.
+- Profile editing and account-method linking or unlinking are not provided.
+
+## Out of scope
+- Account creation and password validation are defined by [auth.md](../auth.md) and [account-details-and-signup.md](./account-details-and-signup.md).
+- Profile editing, account deletion, and data export are not provided.
