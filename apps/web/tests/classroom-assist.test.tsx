@@ -65,11 +65,21 @@ describe("Classroom AI assist route", () => {
     }));
   });
 
-  it("uses Phi-4 mini when the lightweight option is selected", async () => {
+  it("uses the configured lightweight model when the lightweight option is selected", async () => {
+    vi.stubEnv("CLASSROOM_AI_LIGHTWEIGHT_MODEL", "phi4-mini");
     const response = await POST(makeRequest(true));
 
     expect(response.status).toBe(200);
     expect(mocks.createCompletion).toHaveBeenCalledWith(expect.objectContaining({ model: "phi4-mini" }));
+  });
+
+  it("falls back to the generate model when no model is configured", async () => {
+    vi.stubEnv("CLASSROOM_AI_MODEL", undefined);
+    vi.stubEnv("CLASSROOM_AI_LIGHTWEIGHT_MODEL", undefined);
+    await POST(makeRequest(true));
+    await POST(makeRequest(false));
+
+    expect(mocks.createCompletion.mock.calls.map((call) => call[0].model)).toEqual(["generate", "generate"]);
   });
 
   it("names the player's language in the prompt and rejects an unknown one", async () => {

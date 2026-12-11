@@ -137,7 +137,7 @@ goals use it. Java, C++ and C are planned (see
   names the language. The current challenge, code and test results are
   sent only to the configured Classroom API (an OpenAI-compatible chat
   completions endpoint). No AI response is stored with the submission. The
-  **Use Phi-4 mini (lighter)** checkbox selects `phi4-mini` instead of the
+  **Use Phi-4 mini (lighter)** checkbox selects the lightweight model instead of the
   configured default model, and this browser remembers the choice. The AI
   answer is announced through a `role="status"` region that is always
   present in the AI help section.
@@ -271,8 +271,9 @@ Examples are Python unless marked.
 ## Optional Classroom API setup
 
 Set `CLASSROOM_AI_URL` and `CLASSROOM_AI_KEY` in the web app environment to
-connect an OpenAI-compatible Classroom API. The default model is `mistral`;
-set `CLASSROOM_AI_MODEL` to use a different default. Select **Use Phi-4 mini
-(lighter)** in the challenge form to request `phi4-mini`; the preference is
+connect an OpenAI-compatible Classroom API. Both models default to
+`generate`; set `CLASSROOM_AI_MODEL` for the default model and
+`CLASSROOM_AI_LIGHTWEIGHT_MODEL` (for example `phi4-mini`) for the model
+used when **Use Phi-4 mini (lighter)** is selected in the challenge form; the preference is
 stored in the browser. The feature is optional: the rest of the challenge
 works normally when the Classroom API is unavailable.
