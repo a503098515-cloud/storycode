@@ -47,6 +47,9 @@ goals use it. Java, C++ and C are planned (see
 - `apps/web/components/SubmissionForm.tsx`: the editor, Run tests and Submit
 - `apps/web/components/TestResults.tsx`: the live-region summary and the
   result for each case
+- `apps/web/app/api/ai/assist/route.ts`: optional AI help through the
+  Classroom API
+- `apps/migrate/src/story.ts`: every stage's story, challenge and tests
 
 ## Behavior
 
@@ -126,23 +129,23 @@ goals use it. Java, C++ and C are planned (see
 - When `challengeTests` does not match the `ChallengeTests` shape, the form
   says the stage's tests couldn't be loaded and does not offer Run tests.
   Submitting still works and posts `isPassed: false`.
-- After a test run, the form offers one optional local AI action. While
-  tests are still failing it is **Small nudge**, which asks the configured
-  Ollama model for one short question about the idea, with no code and no
+- After a test run, the form offers one optional AI action. While tests
+  are still failing it is **Small nudge**, which asks the configured
+  Classroom API for one short conceptual question without code or
   step-by-step instructions. Once every test passes, it becomes **Explain
-  this**, which breaks down why the submitted code is correct. The
-  prompt names the language. The
-  current challenge, code and test results are sent only to the configured
-  Ollama endpoint. No AI response is stored with the submission. The **Use
-  Phi-4 mini (lighter)** checkbox selects `phi4-mini` instead of the
+  this**, which breaks down why the submitted code is correct. The prompt
+  names the language. The current challenge, code and test results are
+  sent only to the configured Classroom API (an OpenAI-compatible chat
+  completions endpoint). No AI response is stored with the submission. The
+  **Use Phi-4 mini (lighter)** checkbox selects `phi4-mini` instead of the
   configured default model, and this browser remembers the choice. The AI
   answer is announced through a `role="status"` region that is always
   present in the AI help section.
 - If Python cannot load (for example the download fails), every case fails
   with "Python couldn't load…", and JavaScript still works.
-- If Ollama is not installed or running, or doesn't have the configured
-  model, the challenge and submission flow still work and the UI shows a
-  short "unavailable" message.
+- If the Classroom API is unavailable or not configured, the challenge and
+  submission flow still work and the UI shows a short "unavailable"
+  message.
 
 ## UI states
 
@@ -217,12 +220,11 @@ Examples are Python unless marked.
   solution (Python)". Run tests announces "Running tests…" and then the
   summary. Running again with the same code announces it again. Reading
   forward from the buttons reaches each case.
-- Optional AI drill: install Ollama, pull the configured default model and
-  `phi4-mini`, then run `ollama serve`. Run a failing solution, select **Use
-  Phi-4 mini (lighter)** and use **Small nudge**: the screen reader reads
-  the answer. Run a passing solution and use **Explain this** with the
-  checkbox off. Without Ollama, the normal test and submit actions still
-  work.
+- Optional AI drill: configure the Classroom API URL and key. Run a
+  failing solution, select **Use Phi-4 mini (lighter)** and use **Small
+  nudge**: the screen reader reads the answer. Run a passing solution and
+  use **Explain this** with the checkbox off. Without the Classroom API
+  configured, the normal test and submit actions still work.
 
 ## Constraints & decisions
 
@@ -264,25 +266,13 @@ Examples are Python unless marked.
   packages, and languages other than Python and JavaScript (Java, C++ and
   C: see ADR-0016, proposed).
 - Storing submissions: see [submissions.md](../submissions/submissions.md).
-- Cloud-hosted model providers, automatic code changes, and AI help before a
-  test run.
+- Automatic code changes and AI help before a test run.
 
-## Optional Ollama setup
+## Optional Classroom API setup
 
-The feature requires Ollama installed and running on the same machine as the
-web app, with its configured default model downloaded. The default model is
-`mistral`; `phi4-mini` is an optional smaller alternative for lower-resource
-machines. No API key or cloud account is needed.
-
-```bash
-ollama pull mistral
-ollama pull phi4-mini
-ollama serve
-```
-
-The web app defaults to `http://127.0.0.1:11434` and `mistral`. Set
-`OLLAMA_BASE_URL` or `OLLAMA_MODEL` in the environment when using a different
-local endpoint or default model. Select **Use Phi-4 mini (lighter)** in the
-challenge form to use `phi4-mini` for AI help; the preference is stored in
-the browser. The feature is optional: the rest of the challenge works
-normally when Ollama is unavailable.
+Set `CLASSROOM_AI_URL` and `CLASSROOM_AI_KEY` in the web app environment to
+connect an OpenAI-compatible Classroom API. The default model is `mistral`;
+set `CLASSROOM_AI_MODEL` to use a different default. Select **Use Phi-4 mini
+(lighter)** in the challenge form to request `phi4-mini`; the preference is
+stored in the browser. The feature is optional: the rest of the challenge
+works normally when the Classroom API is unavailable.

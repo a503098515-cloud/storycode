@@ -5,6 +5,34 @@ export function getUser(id: string) {
   return prisma.user.findUnique({ where: { id } });
 }
 
+export async function getUserProfile(id: string) {
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: {
+      name: true,
+      username: true,
+      email: true,
+      passwordHash: true,
+      currentLevelId: true,
+      oauthAccounts: {
+        select: { provider: true, email: true },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+
+  if (!user) return null;
+
+  return {
+    name: user.name,
+    username: user.username,
+    email: user.email,
+    hasPassword: user.passwordHash !== null,
+    currentLevelId: user.currentLevelId,
+    oauthAccounts: user.oauthAccounts,
+  };
+}
+
 export function getUserByUsername(username: string) {
   return prisma.user.findUnique({ where: { username } });
 }

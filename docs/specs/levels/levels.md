@@ -17,8 +17,9 @@ player's own.
 - `packages/domain/src/schemas/level.ts` — `LevelIdParam` validation
 - `packages/domain/src/queries/levels.ts` — `listLevels`, `getLevel`
 - `packages/domain/src/queries/stages.ts` — `listLevelsWithStages`
-- `apps/web/components/LevelList.tsx` — client component that renders the list
-- `apps/web/app/page.tsx` — renders `LevelList` on the home page
+- `apps/web/components/LevelList.tsx` — client component that renders one level
+- `apps/web/app/page.tsx` — renders the level the player is up to on the home page
+- `apps/web/app/levels/[levelId]/page.tsx` — renders an individual level route
 
 ## Behavior
 
@@ -33,6 +34,14 @@ player's own.
 - An unknown `levelId` returns 404 `NOT_FOUND`, never 403.
 - Unexpected failures (such as the database being down) return 500 `INTERNAL`
   with a generic message. Raw errors are never sent to the client.
+- The home page renders the level that holds the player's current stage
+  (the last level once the story is complete). Each level also has its own
+  `/levels/:levelId` page, showing that level's stages, story and editor
+  (see [stages.md](stages.md)). A locked level's page shows its stepper and
+  "Locked. Finish Level N to open this chapter." instead of the story.
+- A previous-level arrow links to the preceding level's page. A next-level
+  arrow appears once the next level is open, which follows from saved
+  progress, so it is still there after a reload.
 
 ## UI states
 
@@ -81,6 +90,8 @@ stateDiagram-v2
 - The list returns full rows, including story, challenge text and tests. There
   is no pagination, because the catalog is small.
 - A 401 gets its own `signedOut` stop, because Retry would loop forever.
+- The home page still loads levels on the server for its count, and `LevelList`
+  fetches them again in the browser.
 - The home page's own "No levels" message shows before `LevelList` mounts, so
   `LevelList`'s empty state is only reachable there in a race.
 

@@ -28,8 +28,8 @@ that move that part of the story forward, so passing one opens the next.
   for the signed-in player
 - `apps/web/components/LevelList.tsx`: the "Continue: Level N, Stage M"
   summary, the stage stepper, and the editor for the open stage
-- `apps/web/app/page.tsx`: renders the language picker and `LevelList`
-  (`ProgressForm` is removed)
+- `apps/web/app/page.tsx` and `apps/web/app/levels/[levelId]/page.tsx`:
+  render the language picker and `LevelList` (`ProgressForm` is removed)
 - `apps/migrate/src/story.ts`: the story (8 levels × 3 stages, with intros,
   endings and tests); `apps/migrate/src/seed.ts` upserts it, levels by
   `order` and stages by level and `order`
@@ -59,6 +59,11 @@ that move that part of the story forward, so passing one opens the next.
 - A submission for a `locked` stage returns 409 `STAGE_LOCKED` and writes
   nothing. An unknown `stageId` returns 404 `NOT_FOUND`.
 - A failing submission (`isPassed: false`) is stored and changes no progress.
+- Each level has its own page (see [levels.md](levels.md)); the home page
+  shows the level that holds the player's current stage. After a passing
+  submission the page stays on the same level, even when it finished the
+  level, so the story ending stays in view; its "Go to" link then leads to
+  the next level's page.
 - The UI shows each level's three stages as a stepper. Completed stages show
   a check mark and "Completed". The current stage shows "Current" and opens
   its editor. Locked stages show a lock and "Locked". The state is also

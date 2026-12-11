@@ -1,11 +1,13 @@
 "use client";
 
-// The story: each level is a chapter of three stages. Shows where the player
-// is ("Continue: Level 2, Stage 1"), each level's stage stepper, and the
-// selected stage's story and editor. Progress comes from GET /api/levels and
-// is refreshed after every saved submission.
+// The story: each level is a chapter of three stages, shown one level per
+// page. Shows where the player is ("Continue: Level 2, Stage 1"), the level's
+// stage stepper, the selected stage's story and editor, and arrows to the
+// previous and next level. Progress comes from GET /api/levels and is
+// refreshed after every saved submission.
 // Behavior: docs/specs/levels/levels.md, docs/specs/levels/stages.md
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import type { StageStatus } from "@project/domain";
 import { SubmissionForm } from "@/components/SubmissionForm";
 
@@ -47,12 +49,16 @@ function defaultStage(level: Level): Stage | null {
   );
 }
 
-export function LevelList() {
+/** Shows `levelId`, or on the home page the level the player is up to. */
+export function LevelList({ levelId }: { levelId?: string }) {
   const [status, setStatus] = useState<Status>("loading");
   const [levels, setLevels] = useState<Level[]>([]);
   const [message, setMessage] = useState("");
   const [attempt, setAttempt] = useState(0); // bump to refetch with the skeleton
   const [selected, setSelected] = useState<Record<string, string>>({});
+  // On the home page, the level stays put after a submission, so passing a
+  // level's last stage shows its ending instead of jumping to the next level.
+  const [pinnedLevelId, setPinnedLevelId] = useState<string | null>(null);
   const focusTarget = useRef<string | null>(null);
 
   const load = useCallback(async (signal?: { cancelled: boolean }) => {
@@ -180,13 +186,38 @@ export function LevelList() {
   const allStages = levels.flatMap((level) => level.stages.map((stage) => ({ level, stage })));
   const current = allStages.find(({ stage }) => stage.status === "current") ?? null;
   const completedCount = allStages.filter(({ stage }) => stage.status === "completed").length;
+  const isOpen = (level: Level) => level.stages.some((s) => s.status !== "locked");
+
+  const homeLevel = levels.find((l) => l.id === pinnedLevelId) ?? current?.level ?? levels[levels.length - 1];
+  const level = levelId ? levels.find((l) => l.id === levelId) : homeLevel;
+  if (!level) {
+    return (
+      <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <p className="font-medium text-red-800">This level isn’t available.</p>
+        <Link href="/" className="mt-3 inline-block text-sm font-semibold text-indigo-700 hover:underline">
+          Go to your current stage
+        </Link>
+      </div>
+    );
+  }
+
+  const index = levels.indexOf(level);
+  const previousLevel = index > 0 ? levels[index - 1] : null;
+  const nextLevel = levels[index + 1] ?? null;
+  const shown = selectedStage(level);
+  const levelLocked = !isOpen(level);
+  const nextHere = current && current.level.id === level.id ? current : null;
 
   return (
     <section aria-labelledby="levels-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 id="levels-heading" className="text-lg font-semibold text-neutral-900">Your story</h2>
-          <p className="mt-1 text-sm text-neutral-500">Your progress saves every time you pass a stage.</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            Level {level.order} of {levels.length} · {level.concept}
+          </p>
+          <h2 id="levels-heading" className="mt-1 text-lg font-semibold text-neutral-900">
+            {level.title}
+          </h2>
         </div>
         <span className="text-sm text-neutral-500">
           {completedCount} of {allStages.length} stages complete
@@ -200,13 +231,13 @@ export function LevelList() {
               <span className="font-semibold">Continue:</span> Level {current.level.order}, Stage {current.stage.order} —{" "}
               {current.stage.title}
             </p>
-            <button
-              type="button"
-              onClick={() => goToStage(current.stage.id, true)}
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-            >
-              Go to Level {current.level.order}, Stage {current.stage.order}
-            </button>
+            <GoTo
+              target={current}
+              here={current.level.id === level.id}
+              onGoTo={(id) => goToStage(id, true)}
+              className="bg-indigo-600 hover:bg-indigo-700 focus-visible:outline-indigo-600"
+              withTitle={false}
+            />
           </div>
         ) : (
           <p className="text-sm text-indigo-900">
@@ -215,70 +246,131 @@ export function LevelList() {
         )}
       </div>
 
-      <ol className="space-y-4">
-        {levels.map((level) => {
-          const shown = selectedStage(level);
-          const levelLocked = level.stages.every((s) => s.status === "locked");
-          return (
-            <li key={level.id} id={`level-${level.order}`} className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
-              <article aria-labelledby={`level-title-${level.id}`} className="space-y-4">
-                <header className="flex items-start gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-bold text-indigo-700">
-                    {level.order}
-                  </span>
-                  <div className="min-w-0 pt-0.5">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                      Level {level.order} · {level.concept}
-                    </p>
-                    <h3 id={`level-title-${level.id}`} className="mt-1 text-lg font-semibold text-neutral-900">
-                      {level.title}
-                    </h3>
-                  </div>
-                </header>
+      <article aria-labelledby="levels-heading" className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
+        <ol
+          aria-label={`Stages in Level ${level.order}`}
+          className="relative grid grid-cols-3 gap-2 before:absolute before:left-[16.666%] before:right-[16.666%] before:top-4 before:h-px before:bg-neutral-300"
+        >
+          {level.stages.map((stage) => (
+            <StageStep
+              key={stage.id}
+              stage={stage}
+              selected={shown?.id === stage.id}
+              onSelect={() => goToStage(stage.id, false)}
+            />
+          ))}
+        </ol>
 
-                <ol
-                  aria-label={`Stages in Level ${level.order}`}
-                  className="relative grid grid-cols-3 gap-2 before:absolute before:left-[16.666%] before:right-[16.666%] before:top-4 before:h-px before:bg-neutral-300"
-                >
-                  {level.stages.map((stage) => (
-                    <StageStep
-                      key={stage.id}
-                      stage={stage}
-                      selected={shown?.id === stage.id}
-                      onSelect={() => goToStage(stage.id, false)}
-                    />
-                  ))}
-                </ol>
+        {levelLocked ? (
+          <p className="rounded-lg bg-neutral-50 p-4 text-sm text-neutral-600">
+            Locked. Finish Level {level.order - 1} to open this chapter.
+          </p>
+        ) : (
+          <>
+            <p className="leading-7 text-neutral-600">{level.storyText}</p>
+            {shown && (
+              <StagePanel
+                key={shown.id}
+                stage={shown}
+                nextStage={current && current.stage.id !== shown.id ? current : null}
+                nextIsHere={nextHere !== null}
+                onSubmitted={() => {
+                  // Keep this stage open (and its form mounted, so focus
+                  // stays on Submit) while the progress refreshes.
+                  setSelected((selection) => ({ ...selection, [level.id]: shown.id }));
+                  setPinnedLevelId(level.id);
+                  load();
+                }}
+                onGoTo={(id) => goToStage(id, true)}
+              />
+            )}
+          </>
+        )}
+      </article>
 
-                {levelLocked ? (
-                  <p className="rounded-lg bg-neutral-50 p-4 text-sm text-neutral-600">
-                    Locked. Finish Level {level.order - 1} to open this chapter.
-                  </p>
-                ) : (
-                  <>
-                    <p className="leading-7 text-neutral-600">{level.storyText}</p>
-                    {shown && (
-                      <StagePanel
-                        key={shown.id}
-                        stage={shown}
-                        nextStage={current && current.stage.id !== shown.id ? current : null}
-                        onSubmitted={() => {
-                          // Keep this stage open (and its form mounted, so focus
-                          // stays on Submit) while the progress refreshes.
-                          setSelected((current) => ({ ...current, [level.id]: shown.id }));
-                          load();
-                        }}
-                        onGoTo={(id) => goToStage(id, true)}
-                      />
-                    )}
-                  </>
-                )}
-              </article>
-            </li>
-          );
-        })}
-      </ol>
+      <LevelNavigation
+        previous={previousLevel}
+        next={nextLevel && isOpen(nextLevel) ? nextLevel : null}
+        currentOrder={level.order}
+        total={levels.length}
+      />
     </section>
+  );
+}
+
+/** "Go to Level N, Stage M": a button on the same page, a link to another level's page. */
+function GoTo({
+  target,
+  here,
+  onGoTo,
+  className,
+  withTitle = true,
+}: {
+  target: { level: Level; stage: Stage };
+  here: boolean;
+  onGoTo: (stageId: string) => void;
+  className: string;
+  withTitle?: boolean;
+}) {
+  const where = `Go to Level ${target.level.order}, Stage ${target.stage.order}`;
+  const label = withTitle ? `${where}: ${target.stage.title}` : where;
+  const style = `inline-block rounded-lg px-3 py-1.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 ${className}`;
+  return here ? (
+    <button type="button" onClick={() => onGoTo(target.stage.id)} className={style}>
+      {label}
+    </button>
+  ) : (
+    <Link href={`/levels/${target.level.id}`} className={style}>
+      {label}
+    </Link>
+  );
+}
+
+function LevelNavigation({
+  previous,
+  next,
+  currentOrder,
+  total,
+}: {
+  previous: Level | null;
+  next: Level | null;
+  currentOrder: number;
+  total: number;
+}) {
+  return (
+    <nav aria-label="Level navigation" className="flex items-center justify-between">
+      {previous ? (
+        <Link
+          href={`/levels/${previous.id}`}
+          aria-label={`Previous level: ${previous.title}`}
+          title={`Previous level: ${previous.title}`}
+          className="flex size-10 items-center justify-center rounded-full border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-5">
+            <path d="m14.5 5-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Link>
+      ) : (
+        <span />
+      )}
+      <span className="text-sm text-neutral-500">
+        Level {currentOrder} of {total}
+      </span>
+      {next ? (
+        <Link
+          href={`/levels/${next.id}`}
+          aria-label={`Next level: ${next.title}`}
+          title={`Next level: ${next.title}`}
+          className="flex size-10 items-center justify-center rounded-full bg-indigo-600 text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-5">
+            <path d="m9.5 5 7 7-7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Link>
+      ) : (
+        <span />
+      )}
+    </nav>
   );
 }
 
@@ -334,19 +426,21 @@ function StageStep({ stage, selected, onSelect }: { stage: Stage; selected: bool
 function StagePanel({
   stage,
   nextStage,
+  nextIsHere,
   onSubmitted,
   onGoTo,
 }: {
   stage: Stage;
   nextStage: { level: Level; stage: Stage } | null;
+  nextIsHere: boolean;
   onSubmitted: () => void;
   onGoTo: (stageId: string) => void;
 }) {
   return (
     <section aria-labelledby={`stage-heading-${stage.id}`} className="space-y-3 border-t border-neutral-100 pt-4">
-      <h4 id={`stage-heading-${stage.id}`} tabIndex={-1} className="text-base font-semibold text-neutral-900 focus:outline-none">
+      <h3 id={`stage-heading-${stage.id}`} tabIndex={-1} className="text-base font-semibold text-neutral-900 focus:outline-none">
         Stage {stage.order}: {stage.title}
-      </h4>
+      </h3>
       <p className="leading-7 text-neutral-700">{stage.storyText}</p>
       <div className="rounded-lg bg-neutral-50 p-4">
         <p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Your challenge</p>
@@ -364,13 +458,12 @@ function StagePanel({
           <p className="text-xs font-semibold uppercase tracking-wider text-green-800">The story continues</p>
           <p className="leading-7 text-neutral-800">{stage.outroText}</p>
           {nextStage && (
-            <button
-              type="button"
-              onClick={() => onGoTo(nextStage.stage.id)}
-              className="rounded-lg bg-green-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-green-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
-            >
-              Go to Level {nextStage.level.order}, Stage {nextStage.stage.order}: {nextStage.stage.title}
-            </button>
+            <GoTo
+              target={nextStage}
+              here={nextIsHere}
+              onGoTo={onGoTo}
+              className="bg-green-700 hover:bg-green-800 focus-visible:outline-green-700"
+            />
           )}
         </div>
       )}

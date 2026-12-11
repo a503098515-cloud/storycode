@@ -79,7 +79,7 @@ export function SubmissionForm({ stageId, challenge, starterCode, challengeTests
 
   useEffect(() => {
     try {
-      setUseLightweightModel(window.localStorage.getItem("storycode.ollama.usePhi4Mini") === "true");
+      setUseLightweightModel(window.localStorage.getItem("storycode.classroom.usePhi4Mini") === "true");
     } catch {
       // Storage is optional; the in-memory preference still works.
     }
@@ -194,7 +194,7 @@ export function SubmissionForm({ stageId, challenge, starterCode, challengeTests
       .join("\n");
 
     try {
-      const response = await fetch("/api/ollama/assist", {
+      const response = await fetch("/api/ai/assist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -308,7 +308,7 @@ export function SubmissionForm({ stageId, challenge, starterCode, challengeTests
                         const enabled = event.target.checked;
                         setUseLightweightModel(enabled);
                         try {
-                          window.localStorage.setItem("storycode.ollama.usePhi4Mini", String(enabled));
+                          window.localStorage.setItem("storycode.classroom.usePhi4Mini", String(enabled));
                         } catch {
                           // Storage is optional; the in-memory preference still works.
                         }

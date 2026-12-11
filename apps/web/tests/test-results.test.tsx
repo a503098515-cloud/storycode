@@ -134,6 +134,7 @@ describe("SubmissionForm test feedback", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Small nudge" })));
 
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ useLightweightModel: true, language: "python" });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/ai/assist");
     expect(screen.getAllByRole("status").at(-1)).toBe(answerRegion);
     expect(answerRegion.textContent).toBe("Try another input.");
   });

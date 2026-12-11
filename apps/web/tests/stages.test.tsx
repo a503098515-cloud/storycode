@@ -74,13 +74,19 @@ describe("LevelList stages", () => {
     expect(screen.getByText(/Continue:/).parentElement?.textContent).toBe("Continue: Level 1, Stage 2 — Title b");
   });
 
-  it("opens the current stage and keeps a locked level closed", async () => {
+  it("opens the current stage, and a locked level's page stays closed", async () => {
     stubApi(levels(["completed", "current", "locked", "locked", "locked", "locked"]));
     await act(async () => render(<LevelList />));
-
     expect(screen.getByRole("heading", { name: "Stage 2: Title b" })).toBeTruthy();
-    expect(screen.getByText("Locked. Finish Level 1 to open this chapter.")).toBeTruthy();
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    cleanup();
+
+    stubApi(levels(["completed", "current", "locked", "locked", "locked", "locked"]));
+    await act(async () => render(<LevelList levelId="L2" />));
+    expect(screen.getByText("Locked. Finish Level 1 to open this chapter.")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    // The way back to the current stage is a link to its level's page.
+    expect(screen.getByRole("link", { name: "Go to Level 1, Stage 2" }).getAttribute("href")).toBe("/levels/L1");
   });
 
   it("after a passing submit, shows the story ending and a way on, with focus still on Submit", async () => {
@@ -99,6 +105,23 @@ describe("LevelList stages", () => {
 
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Go to Level 1, Stage 2: Title b" })));
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Stage 2: Title b" }));
+  });
+
+  it("stays on the finished level after its last stage, with a link to the next level", async () => {
+    stubApi(
+      levels(["completed", "completed", "current", "locked", "locked", "locked"]),
+      levels(["completed", "completed", "completed", "current", "locked", "locked"]),
+    );
+    await act(async () => render(<LevelList />));
+    const submit = screen.getByRole("button", { name: "Submit Solution" });
+    submit.focus();
+    await act(async () => fireEvent.click(submit));
+
+    expect(screen.getByRole("heading", { level: 2, name: "The City Gate" })).toBeTruthy();
+    expect(screen.getByText("Ending c")).toBeTruthy();
+    expect(submit).toBe(document.activeElement);
+    expect(screen.getByRole("link", { name: "Go to Level 2, Stage 1: Title d" }).getAttribute("href")).toBe("/levels/L2");
+    expect(screen.getByRole("link", { name: "Next level: Coin Street" })).toBeTruthy();
   });
 
   it("says the story is complete when every stage is done", async () => {

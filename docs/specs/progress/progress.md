@@ -25,7 +25,7 @@ None. The home page has no progress form; it shows the "Continue" summary from [
 |---|---|
 | `POST` an existing level id | `201`; the user's current level is saved. |
 | Submit an unknown level id | The API returns `404` and leaves saved progress unchanged. |
-| No signed-in user | The API returns `401` and the page redirects to sign-in. |
+| No signed-in user | The API returns `401`. |
 | Passing submission on a stage | `currentLevelId` moves to the level of the next open stage (see stages.md). |
 
 ## Verify
@@ -34,6 +34,7 @@ Run `pnpm test`, `pnpm typecheck`, and `pnpm build`. `tests/integration/progress
 ## Constraints & decisions
 - Progress is stored on the signed-in user's `currentLevelId`; the browser does not own the durable state.
 - The manual level picker (`ProgressForm`) was removed when progress became automatic.
+- The API does not create levels.
 - All progress queries derive identity from the session; clients never submit a user id.
 
 ## Out of scope
