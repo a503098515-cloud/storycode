@@ -22,9 +22,8 @@ real code editor, and unit tests show which inputs give the expected output.
   pure grader
 - `packages/domain/src/challenge/index.ts` — the `@project/domain/challenge`
   entry point, safe to import in the browser
-- `apps/web/lib/challenge.worker.ts` — initializes and runs the selected
-  language in a Web Worker
-- `apps/web/lib/python-challenge.ts` — Pyodide loading and Python grading
+- `apps/web/public/challenge.worker.mjs` — standalone module Web Worker that
+  initializes and runs the selected language
 - `apps/web/scripts/prepare-python-runtime.mjs` — copies the locked Pyodide
   runtime into the web app's public assets
 - `apps/web/lib/run-in-worker.ts` — starts the worker and enforces the time limit
@@ -243,6 +242,8 @@ def hasBalancedBrackets(text):
 - The 2-second limit applies to the whole run, not to each case. The clock
   starts after the selected runtime is ready, so loading Pyodide isn't
   counted against the player.
+- The worker is a standalone module asset because Pyodide requires a module
+  worker; framework-bundled classic workers are not supported.
 - A syntax error message comes from the engine compiling the wrapped code,
   so it can name a token past the player's last line (an unclosed `{`
   reports `Unexpected token ')'`). Showing a precise location would need a
