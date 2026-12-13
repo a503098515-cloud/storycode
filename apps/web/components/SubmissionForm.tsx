@@ -13,6 +13,7 @@ import {
 } from "@project/domain/challenge";
 import { CodeEditor } from "@/components/CodeEditor";
 import { TestResults } from "@/components/TestResults";
+import { playSuccessChime, prepareSuccessChime } from "@/lib/chime";
 import { runInWorker } from "@/lib/run-in-worker";
 
 type FormStatus = "idle" | "running" | "submitting" | "error";
@@ -161,6 +162,7 @@ export function SubmissionForm({
 
   async function handleRun() {
     if (!runnable || isEmpty || isBusy) return;
+    prepareSuccessChime();
     setStatus("running");
     setSavedMessage(null);
     setErrorMessage(null);
@@ -168,6 +170,7 @@ export function SubmissionForm({
     const run = await runInWorker(activeCode, runnable, language);
     setResult(run);
     setTestsRunning(false);
+    if (run.passed) playSuccessChime();
     if (!run.passed) {
       setStatus("idle");
       return;
@@ -216,6 +219,7 @@ export function SubmissionForm({
     e.preventDefault();
     if (isSubmitDisabled) return;
 
+    prepareSuccessChime();
     setStatus("submitting");
     setErrorMessage(null);
     setSavedMessage(null);
@@ -227,6 +231,7 @@ export function SubmissionForm({
       setResult(run);
       setTestsRunning(false);
       isPassed = run.passed;
+      if (isPassed) playSuccessChime();
     }
 
     if (isPassed && savedPass) {

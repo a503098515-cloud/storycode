@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  applyReadableFont,
+  readableFontEnabled,
+  setReadableFont,
+  setSound,
+  soundEnabled,
+} from "@/lib/preferences";
 
 type Theme = "light" | "dark";
 type FontSize = "small" | "medium" | "large";
@@ -28,9 +35,16 @@ export function AppearanceSettings() {
   const [fontSize, setFontSize] = useState(DEFAULT_FONT_SIZE);
   const [lineSpacing, setLineSpacing] = useState<LineSpacing>(DEFAULT_LINE_SPACING);
   const [highContrast, setHighContrast] = useState(false);
+  const [readableFont, setReadableFontState] = useState(false);
+  const [soundEffects, setSoundEffects] = useState(true);
 
   useEffect(() => {
     try {
+      const savedReadableFont = readableFontEnabled();
+      setReadableFontState(savedReadableFont);
+      applyReadableFont(savedReadableFont);
+      setSoundEffects(soundEnabled());
+
       const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
       if (savedTheme === "light" || savedTheme === "dark") {
         setTheme(savedTheme);
@@ -147,6 +161,48 @@ export function AppearanceSettings() {
           <option value="medium">Medium</option>
           <option value="large">Large</option>
         </select>
+
+        <label className="mt-4 flex cursor-pointer items-center justify-between gap-3">
+          <span>
+            <span className="block text-xs font-semibold uppercase tracking-wide text-neutral-600">
+              Readable font
+            </span>
+            <span className="mt-1 block text-xs text-neutral-500">
+              Atkinson Hyperlegible
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            checked={readableFont}
+            onChange={(event) => {
+              const enabled = event.currentTarget.checked;
+              setReadableFontState(enabled);
+              setReadableFont(enabled);
+            }}
+            className="size-4 shrink-0 accent-indigo-700"
+          />
+        </label>
+
+        <label className="mt-4 flex cursor-pointer items-center justify-between gap-3">
+          <span>
+            <span className="block text-xs font-semibold uppercase tracking-wide text-neutral-600">
+              Success sound
+            </span>
+            <span className="mt-1 block text-xs text-neutral-500">
+              Play a chime when all tests pass
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            checked={soundEffects}
+            onChange={(event) => {
+              const enabled = event.currentTarget.checked;
+              setSoundEffects(enabled);
+              setSound(enabled);
+            }}
+            className="size-4 shrink-0 accent-indigo-700"
+          />
+        </label>
 
         <label
           htmlFor="appearance-line-spacing"

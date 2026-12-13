@@ -154,3 +154,11 @@ html {
 body {
 	background-color: transparent;
 }
+
+.app-font {
+	font-family: var(--font-story), Georgia, serif;
+}
+
+html[data-font="readable"] .app-font {
+	font-family: var(--font-readable), system-ui, sans-serif;
+}

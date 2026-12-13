@@ -11,7 +11,7 @@ writing code, and using account pages.
 
 ## Where it lives
 
-- `apps/web/components/AppearanceSettings.tsx` — global theme and font controls
+- `apps/web/components/AppearanceSettings.tsx` — global theme, font, and accessibility controls
 - `apps/web/app/layout.tsx` — settings placement and pre-render preference restore
 - `apps/web/app/globals.css` — light and dark color palettes
 - `apps/web/components/CodeEditor.tsx` — editor typography and theme
@@ -24,15 +24,18 @@ writing code, and using account pages.
   updates the site's shared color tokens and the code editor.
 - Font size is Small (14px), Medium (16px), or Large (18px). Medium is the
   default; the selected size applies to site text and the code editor.
+- Readable font can be enabled independently of font size. It uses Atkinson
+  Hyperlegible for page text; code remains in its editor font. It is off by
+  default and restored before the page is displayed.
 - Line spacing is Compact (1.35), Standard (1.5), or Relaxed (1.8). Standard is
   the default; the selected spacing applies to site text, test results, and the
   code editor.
 - High contrast can be toggled independently of the Light or Dark theme. It
   strengthens text and border contrast and adds a more visible keyboard focus
   outline.
-- Theme, font-size, line-spacing, and high-contrast choices are saved in this
-  browser and restored before the page is displayed. The settings do not
-  require a signed-in user.
+- Theme, font-size, readable-font, line-spacing, and high-contrast choices are
+  saved in this browser and restored before the page is displayed. The
+  settings do not require a signed-in user.
 - If browser storage is unavailable, the controls still apply changes until
   the page is closed. Invalid stored values fall back to the defaults.
 - Changing appearance does not change the player's selected challenge
@@ -45,6 +48,7 @@ writing code, and using account pages.
 | Select Dark | Page surfaces, text, controls, and code editor switch to the dark palette |
 | Select Small | Site and editor text use a 14px root font size |
 | Select Large | Site and editor text use an 18px root font size |
+| Enable Readable font | Page text uses Atkinson Hyperlegible; code keeps its editor font |
 | Select Relaxed | Site text and code lines use a 1.8 line-height |
 | Enable High contrast in Light or Dark | Text, borders, and keyboard focus become more distinct |
 | Reload after selecting Dark and Large | Both preferences are restored |
@@ -65,6 +69,7 @@ writing code, and using account pages.
 - Reload and verify the selected theme, size, and line spacing persist. Use the
   controls with the keyboard and confirm their labels and current values are
   announced.
+- Enable Readable font and reload; verify it is active before the page appears.
 - Disable browser storage and verify theme and size changes still apply until
   navigation or reload.
 
