@@ -14,13 +14,19 @@ real code editor, and unit tests show which inputs give the expected output.
 
 - `packages/db/prisma/migrations/0002_level_challenge.sql` — the
   `Level.starterCode` and `Level.challengeTests` columns
+- `packages/db/prisma/migrations/0004_level_difficulty.sql` and
+  `packages/db/prisma/schema.prisma` — stored difficulty for each level
 - `packages/domain/src/schemas/challenge.ts` — `ChallengeTests`, the Zod
   shape of a level's tests
 - `packages/domain/src/challenge/run-tests.ts` — `runChallengeTests`, the
   pure grader
 - `packages/domain/src/challenge/index.ts` — the `@project/domain/challenge`
   entry point, safe to import in the browser
-- `apps/web/lib/challenge.worker.ts` — the Web Worker that runs the grader
+- `apps/web/lib/challenge.worker.ts` — initializes and runs the selected
+  language in a Web Worker
+- `apps/web/lib/python-challenge.ts` — Pyodide loading and Python grading
+- `apps/web/scripts/prepare-python-runtime.mjs` — copies the locked Pyodide
+  runtime into the web app's public assets
 - `apps/web/lib/run-in-worker.ts` — starts the worker and enforces the time limit
 - `apps/web/components/CodeEditor.tsx` — the CodeMirror editor
 - `apps/web/components/SubmissionForm.tsx` — editor, Run tests, submit
@@ -30,34 +36,48 @@ real code editor, and unit tests show which inputs give the expected output.
 
 ## Behavior
 
-- The seed includes a second beginner level, "The Coin Counter", which asks
+- The seed includes a second easy level, "The Coin Counter", which asks
   players to add two numbers and provides automated test cases.
-- The seed includes a third beginner level, "Even Steps", which asks players
+- The seed includes a third medium level, "Even Steps", which asks players
   to determine whether an integer is even and provides automated test cases.
+- The seed includes three demo levels at orders 4–6: "The Collector's
+  Satchel", "The Merchant's Ledger", and "The Guardian's Seal". Each includes
+  starter code and automated JSON test cases.
+- The six-level demo has two levels per difficulty: Easy levels 1–2, Medium
+  levels 3–4, and Hard levels 5–6. The original first three titles and
+  challenge prompts remain unchanged.
 
 - A level's `challengeTests` is either `null` or
   `{ functionName, cases: [{ args, expected }] }`, with 1–50 cases.
   `functionName` is a JavaScript identifier. `GET /api/levels` returns
   `starterCode` and `challengeTests` with the rest of the row.
-- Every level's solution box is a CodeMirror editor with JavaScript
-  highlighting. It starts with the level's `starterCode`, or empty when that
-  is `null`. Tab moves focus out of the editor, so it is not a keyboard trap.
+- Every level's solution box is a CodeMirror editor with a JavaScript/Python
+  language selector and matching syntax highlighting. JavaScript starts with
+  the level's `starterCode`; Python starts with the same function signature
+  translated to `def` syntax. Each language keeps its own code while the
+  player switches, and the language preference is remembered in this browser.
+  Tab moves focus out of the editor, so it is not a keyboard trap.
 - Each level appears on its own page. After every challenge test passes, a
   next-level arrow appears; editing the code clears the pass result and hides
   the arrow. The result is client-side state and is not persisted.
 - When a level has `challengeTests`, the form shows a **Run tests** button.
   Running the tests:
-  1. evaluates the player's code in a fresh Web Worker, in strict mode;
-  2. calls `functionName(...args)` once per case, in order;
-  3. passes a case when the return value deeply equals `expected`
+  1. initializes the selected runtime in a fresh Web Worker (JavaScript or
+     local Pyodide for Python);
+  2. calls the named function once per case, in order, with the case's JSON
+     arguments;
+  3. passes a case when the JSON-compatible return value deeply equals `expected`
      (primitives use `Object.is`; arrays and plain objects are compared
      member by member);
   4. reports each case as passed, failed (with expected and actual values),
      or errored (with the thrown message).
 - A syntax error, or code that never defines `functionName`, fails every case
-  with one message that says what went wrong.
-- A run that takes more than 2 seconds is stopped. Every case fails with a
-  "took too long" message, so an infinite loop never freezes the page.
+  with one message that says what went wrong. Python runtime initialization
+  has a separate 60-second limit; runtime assets are served by the app and do
+  not require a separate Python service.
+- A run that takes more than 2 seconds after runtime initialization is
+  stopped. Every case fails with a "took too long" message, so an infinite
+  loop never freezes the page.
 - **Submit solution** on a level with tests runs the tests first. It then
   posts the code with `isPassed: true` only when every case passed. On a
   level without tests, submit posts `isPassed: false`, as before.
@@ -82,8 +102,9 @@ real code editor, and unit tests show which inputs give the expected output.
   Classroom API for one short conceptual question without code or
   step-by-step instructions. Once all challenge tests pass, it becomes
   **Explain this**, which breaks down why the submitted code is correct. The
-  current challenge, code, and test results are sent only to the configured
-  Classroom API; no AI response is stored with the submission. The **Use
+  current challenge, code, selected language, and test results are sent only
+  to the configured Classroom API; its tutor prompt matches JavaScript or
+  Python. No AI response is stored with the submission. The **Use
   Phi-4 mini (lighter)** checkbox selects `phi4-mini` instead of the configured
   default model and is remembered in this browser. The Classroom API uses an
   OpenAI-compatible chat completions endpoint.
@@ -114,6 +135,9 @@ Level 1 asks for `greet(name)` that returns `"Hello, <name>!"`.
 Level 2 asks for `add(a, b)` that returns the sum of two numbers.
 Level 3 asks for `isEven(number)` and tests zero, positive even and odd
 numbers, and a negative even number.
+Level 4 asks for unique values while preserving their original order.
+Level 5 totals sale amounts by category. Level 6 checks whether brackets are
+balanced and correctly nested.
 
 | State / input | Behavior |
 |---|---|
@@ -125,14 +149,48 @@ numbers, and a negative even number.
 | `function greet() { while (true) {} }` | stopped after 2 s; every case fails as "took too long" |
 | `function add(a, b) { return a + b; }` on level 2 | 3/3 pass |
 | `function isEven(n) { return n % 2 === 0; }` on level 3 | 4/4 pass |
+| `function uniqueValues(items) { return [...new Set(items)]; }` on level 4 | 3/3 pass |
+| `function totalByCategory(sales) { return sales.reduce((totals, sale) => ({ ...totals, [sale.category]: (totals[sale.category] || 0) + sale.amount }), {}); }` on level 5 | 3/3 pass |
+| `function hasBalancedBrackets(text) { const pairs = { ")": "(", "]": "[", "}": "{" }; const stack = []; for (const char of text) { if ("([{".includes(char)) stack.push(char); else if (char in pairs && stack.pop() !== pairs[char]) return false; } return stack.length === 0; }` on level 6 | 6/6 pass |
+| `def greet(name): return f"Hello, {name}!"` on level 1 | 3/3 pass |
+| `def add(a, b): return a + b` on level 2 | 3/3 pass |
+| `def isEven(n): return n % 2 == 0` on level 3 | 4/4 pass |
+| `def uniqueValues(items): return list(dict.fromkeys(items))` on level 4 | 3/3 pass |
 | Expected `[1, 2]`, actual `[1, 2]` | passes (deep equality, not `===`) |
+
+Level 5's Python solution can use the standard library:
+
+```python
+from collections import defaultdict
+
+def totalByCategory(sales):
+    totals = defaultdict(int)
+    for sale in sales:
+        totals[sale["category"]] += sale["amount"]
+    return dict(totals)
+```
+
+Level 6's Python solution can use a list as a stack:
+
+```python
+def hasBalancedBrackets(text):
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    for char in text:
+        if char in "([{":
+            stack.append(char)
+        elif char in pairs:
+            if not stack or stack.pop() != pairs[char]:
+                return False
+    return not stack
+```
 
 ## Verify
 
 - `pnpm test`: `packages/domain/tests/run-challenge-tests.test.ts` covers the
   grader and `challenge-schema.test.ts` covers the shape.
 - `pnpm test:integration`: `tests/integration/levels.test.ts` stores a level
-  with `challengeTests` and reads it back.
+  with `challengeTests`, reads it back, and grades its examples.
 - `pnpm typecheck`, `pnpm build`.
 - Browser drill (with `pnpm dev`, then `pnpm --filter @project/migrate seed`): on level 1, run the
   starter code (all fail), the correct solution (all pass), and
@@ -145,6 +203,16 @@ numbers, and a negative even number.
 - On level 3, run `function isEven(n) { return n % 2 === 0; }` and verify
   all four tests pass; run `function isEven(n) { return n > 0; }` and verify
   the failing cases are identified.
+- After running `pnpm db:seed`, verify the catalog has 6 levels across three
+  difficulty groups, the original first three still have their existing
+  titles and challenges, and obsolete levels and submissions are removed.
+- On levels 4–6, run the solutions in the Examples table and verify every
+  case passes; change each solution's behavior and verify failing cases are
+  identified.
+- Select Python on levels 1–6, verify the `def` starter and Python syntax
+  highlighting, then run equivalent solutions from the Examples table and
+  verify the same test cases pass. On one level, use a non-terminating loop
+  and verify it is stopped without freezing the page.
 - Keyboard drill: Tab into the editor, type, then Tab out to Run tests.
   Press Enter: focus stays on Run tests while the tests run.
 - Screen-reader drill (VoiceOver or NVDA): Run tests announces "Running
@@ -173,7 +241,7 @@ numbers, and a negative even number.
 - The editor uses the official `codemirror` packages with a small wrapper,
   not a third-party React binding.
 - The 2-second limit applies to the whole run, not to each case. The clock
-  starts when the worker has loaded, so a slow first load in dev isn't
+  starts after the selected runtime is ready, so loading Pyodide isn't
   counted against the player.
 - A syntax error message comes from the engine compiling the wrapped code,
   so it can name a token past the player's last line (an unclosed `{`
@@ -184,8 +252,8 @@ numbers, and a negative even number.
 
 - Server-side grading, or checking `isPassed` on the server: see the ADR.
 - Persisting test completion or enforcing progression on direct URL visits.
-- Capturing `console.log` output, languages other than JavaScript, and tests
-  or starter code for levels after level 3.
+- Capturing `console.log` output, languages other than JavaScript and Python,
+  and tests or starter code beyond the six-level demo.
 - Storing submissions: see [submissions.md](../submissions/submissions.md).
 - Automatic code changes and AI help before a test run.
 

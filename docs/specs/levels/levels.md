@@ -13,8 +13,10 @@ submit code. The catalog is read-only content shared by every user.
 
 - `apps/web/app/api/levels/route.ts` — `GET /api/levels`
 - `apps/web/app/api/levels/[levelId]/route.ts` — `GET /api/levels/:levelId`
+- `packages/db/prisma/migrations/0004_level_difficulty.sql` — stores each
+  level's difficulty
 - `packages/domain/src/schemas/level.ts` — `LevelIdParam` validation
-- `packages/domain/src/queries/levels.ts` — `listLevels`, `getLevel`
+- `packages/domain/src/queries/levels.ts` — level catalog and per-user access
 - `apps/web/components/LevelList.tsx` — client component that renders one level
 - `apps/web/app/page.tsx` — renders the first level on the home page
 - `apps/web/app/levels/[levelId]/page.tsx` — renders an individual level route
@@ -22,19 +24,31 @@ submit code. The catalog is read-only content shared by every user.
 ## Behavior
 
 - Both endpoints require a session. Signed out returns 401 `UNAUTHENTICATED`.
-- No endpoint accepts `userId`. Levels are not user-scoped.
-- `GET /api/levels` returns `{ levels }`, ordered by `order` ascending, with full rows
-  (including `starterCode` and `challengeTests`, which are `null` for levels without tests).
-- `GET /api/levels/:levelId` returns `{ level }`.
+- No endpoint accepts `userId`. Level content is shared, while completion and
+  lock status are derived from the signed-in user's passed submissions.
+- `GET /api/levels` returns `{ currentLevelId, levels }`, ordered by `order`.
+  Completed and current entries include challenge content; locked entries
+  expose only their id, order, difficulty, and status. Every entry identifies
+  its Easy, Medium, or Hard difficulty group.
+- `GET /api/levels/:levelId` returns `{ level }` only for completed or current
+  levels. A direct request for a locked level returns 404.
 - A `levelId` that is empty after trimming returns 400 `VALIDATION`.
 - An unknown `levelId` returns 404 `NOT_FOUND`, never 403.
 - Unexpected failures (such as the database being down) return 500 `INTERNAL`
   with a generic message. Raw errors are never sent to the client.
-- The home page renders the first level. Each level also has its own
-  `/levels/:levelId` page, showing only that level's story and challenge.
-- A previous-level arrow links to the preceding page. A next-level arrow is
-  shown only after every challenge test for the current code passes; editing
-  the code clears that pass state and hides the arrow again.
+- The home page resumes the signed-in user's saved accessible level, or the
+  first unfinished level. Each accessible level has its own
+  `/levels/:levelId` page.
+- The level selector shows three difficulty controls. Selecting a difficulty
+  displays only that difficulty's two level markers. Completed levels can
+  be replayed, the current level can be selected, and locked levels show only
+  a lock marker without their name or challenge content.
+- The six-level demo groups two levels per difficulty: Easy (1–2), Medium
+  (3–4), and Hard (5–6).
+- Selecting an accessible level saves it to the user's progress. A passing
+  submission on the current level unlocks the next unfinished level.
+- Locked levels return 404 from direct page access, detail requests, progress
+  updates, and submission requests.
 - The level pages do not show stage locks or a stage-progress preview.
 
 ## UI states
@@ -63,9 +77,10 @@ stateDiagram-v2
 
 | State / input                               | Behavior                             |
 | ------------------------------------------- | ------------------------------------ |
-| Signed in, `GET /api/levels`                | 200, `{ levels }` ordered by `order` |
+| Signed in, `GET /api/levels`                | 200, statuses are user-specific; locked content is omitted |
 | Signed out, `GET /api/levels`               | 401 `UNAUTHENTICATED`                |
-| Signed in, `GET /api/levels/<existing id>`  | 200, `{ level }`                     |
+| Signed in, `GET /api/levels/<unlocked id>`  | 200, `{ level }`                     |
+| Signed in, `GET /api/levels/<locked id>`    | 404 `NOT_FOUND`                      |
 | Signed in, `GET /api/levels/doesnotexist`   | 404 `NOT_FOUND`                      |
 | Signed in, `GET /api/levels/%20` (blank id) | 400 `VALIDATION`                     |
 | Database down, either endpoint              | 500 `INTERNAL`, generic message      |
@@ -81,8 +96,8 @@ stateDiagram-v2
 
 ## Constraints & decisions
 
-- The list returns full rows, including story and challenge text. There is no
-  pagination, because the catalog is small.
+- Locked catalog entries omit challenge content so the client cannot reveal
+  locked levels. The catalog is small and does not use pagination.
 - A 401 gets its own `signedOut` stop, because Retry would loop forever.
 - The home page still loads levels on the server for its count, and `LevelList`
   fetches them again in the browser.

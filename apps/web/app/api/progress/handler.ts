@@ -47,7 +47,7 @@ export function createProgressHandler(resolveUserId: UserIdResolver = currentUse
     } catch (error) {
       const code = error instanceof Error && "code" in error ? error.code : undefined;
 
-      if (code === "LEVEL_NOT_FOUND" || code === "P2025") {
+      if (code === "LEVEL_NOT_FOUND" || code === "LEVEL_LOCKED" || code === "P2025") {
         return Response.json(
           { error: { code: "NOT_FOUND", message: "Level not found" } },
           { status: 404 }

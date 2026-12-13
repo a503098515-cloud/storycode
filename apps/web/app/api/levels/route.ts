@@ -1,5 +1,5 @@
 import { currentUserId } from "@project/auth";
-import { listLevels } from "@project/domain";
+import { listLevelsForUser } from "@project/domain";
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +13,15 @@ export async function GET() {
   }
 
   try {
-    const levels = await listLevels();
-    return Response.json({ levels });
+    const { levels, currentLevelId } = await listLevelsForUser(userId);
+    return Response.json({
+      currentLevelId,
+      levels: levels.map(({ status, id, order, title, difficulty, ...content }) =>
+        status === "locked"
+          ? { id, order, difficulty, status }
+          : { id, order, title, difficulty, status, ...content },
+      ),
+    });
   } catch {
     return Response.json(
       { error: { code: "INTERNAL", message: "Something went wrong" } },

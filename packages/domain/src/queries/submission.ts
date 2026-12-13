@@ -3,6 +3,7 @@
 // Database queries for todos. Every query is scoped by userId — no exceptions.
 import { prisma } from "@project/db";
 import type { CreateSubmissionInput } from "../schemas/submission";
+import { getLevelStatuses } from "./levels";
 
 // get all lists
 export function listSubmissions(userId: string) {
@@ -25,7 +26,6 @@ export function getSubmissionById(userId: string, submissionId: string) {
 // Save a new submission 
 export async function createSubmission(userId: string, input: CreateSubmissionInput) {
   return prisma.$transaction(async (tx) => {
-  
     await tx.user.upsert({
       where: { id: userId },
       update: {},
@@ -36,22 +36,43 @@ export async function createSubmission(userId: string, input: CreateSubmissionIn
         name: "Test User",
       },
     });
-    await tx.level.upsert({
-      where: { id: input.levelId },
-      update: {},
-      create: {
-        id: input.levelId,
-        title: `Level ${input.levelId}`,
-        storyText: "Intro story",
-        codingChallenge: "Write your code here",
-        order: 1,
-      },
-    });
-    return tx.submission.create({
+    const [levels, passedSubmissions] = await Promise.all([
+      tx.level.findMany({ orderBy: { order: "asc" }, select: { id: true, order: true } }),
+      tx.submission.findMany({
+        where: { userId, isPassed: true },
+        select: { levelId: true },
+      }),
+    ]);
+    const targetLevel = levels.find(({ id }) => id === input.levelId);
+    const completedLevelIds = passedSubmissions.map(({ levelId }) => levelId);
+    const status = getLevelStatuses(levels, completedLevelIds).get(input.levelId);
+    if (!targetLevel || !status) {
+      const error = new Error("Level not found");
+      Object.assign(error, { code: "LEVEL_NOT_FOUND" });
+      throw error;
+    }
+    if (status === "locked") {
+      const error = new Error("Level not found");
+      Object.assign(error, { code: "LEVEL_LOCKED" });
+      throw error;
+    }
+
+    const submission = await tx.submission.create({
       data: {
         userId,
         ...input,
       },
     });
+
+    if (input.isPassed && status === "current") {
+      const completedAfterSubmission = new Set([...completedLevelIds, input.levelId]);
+      const nextLevel = levels.find(({ id }) => !completedAfterSubmission.has(id));
+      await tx.user.update({
+        where: { id: userId },
+        data: { currentLevelId: nextLevel?.id ?? null },
+      });
+    }
+
+    return submission;
   });
 }

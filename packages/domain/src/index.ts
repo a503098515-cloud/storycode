@@ -9,7 +9,14 @@ export {
   type SignInInput,
 } from "./schemas/user";
 export { UpdateProgress, type UpdateProgressInput } from "./schemas/progress";
-export { listLevels, getLevel } from "./queries/levels";
+export {
+  listLevels,
+  listLevelsForUser,
+  getLevelForUser,
+  getLevelStatuses,
+  getLevel,
+  type LevelStatus,
+} from "./queries/levels";
 export { getProgress, updateProgress } from "./queries/progress";
 export * from "./queries/levels";
 export {

@@ -89,7 +89,7 @@ export function formatValue(value: unknown, depth = 0): string {
   return Object.prototype.toString.call(value);
 }
 
-function formatArgs(args: unknown[]): string {
+export function formatArgs(args: unknown[]): string {
   return args.map((a) => formatValue(a)).join(", ");
 }
 
