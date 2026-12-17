@@ -3,6 +3,7 @@
 // to /login when there's no session.
 import { currentUserId } from "@project/auth";
 import { getUser, listLevels, listSubmissions } from "@project/domain";
+import { AppearanceSettings } from "@/components/AppearanceSettings";
 import { SignOutButton } from "@/components/SignOutButton";
 import { StoryCodeLogo } from "@/components/StoryCodeLogo";
 import Link from "next/link";
@@ -22,20 +23,23 @@ export default async function Home() {
 
   return (
     <main className="space-y-8">
-       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-5">
-  <StoryCodeLogo className="text-xl font-bold tracking-tight text-neutral-900" />
-  <nav aria-label="Account" className="flex items-center gap-3">
-    <span className="hidden text-sm text-neutral-500 sm:inline">
-      Signed in as {user.username ?? user.email ?? user.name}
-    </span>
-          <Link
-            href="/profile"
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-          >
-            Profile
-          </Link>
-          <SignOutButton />
-        </nav>
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-5">
+        <StoryCodeLogo className="text-xl font-bold tracking-tight text-neutral-900" />
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <nav aria-label="Account" className="flex items-center gap-3">
+            <span className="hidden text-sm text-neutral-500 sm:inline">
+              Signed in as {user.username ?? user.email ?? user.name}
+            </span>
+            <Link
+              href="/profile"
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            >
+              Profile
+            </Link>
+            <SignOutButton />
+          </nav>
+          <AppearanceSettings />
+        </div>
       </header>
 
       <section className="rounded-xl border border-indigo-100 bg-white p-5 shadow-sm sm:p-6">

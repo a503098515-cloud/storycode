@@ -2,6 +2,7 @@ import { currentUserId } from "@project/auth"
 import { getUserProfile } from "@project/domain"
 import { redirect } from "next/navigation"
 import Link from "next/link"
+import { AppearanceSettings } from "@/components/AppearanceSettings"
 
 export default async function Profile() {
     const userId = await currentUserId();
@@ -31,12 +32,15 @@ export default async function Profile() {
 
     return (
         <>
-        <Link
-            href="/"
-            className="mb-4 inline-block rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
-        >
-            Back to home
-        </Link>
+        <header className="mb-4 flex items-center justify-between gap-4">
+            <Link
+                href="/"
+                className="inline-block rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700"
+            >
+                Back to home
+            </Link>
+            <AppearanceSettings />
+        </header>
         <section className="rounded-lg border border-neutral-200 p-6">
             <h2 className="text-lg font-semibold">Profile</h2>
             <dl className="mt-2 space-y-2 text-sm text-neutral-600">

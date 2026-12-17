@@ -62,4 +62,5 @@ describe("level and submission domain (PGlite door)", () => {
     expect(level?.starterCode).toBeNull();
     expect(level?.challengeTests).toBeNull();
   });
+
 });

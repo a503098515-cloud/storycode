@@ -1,12 +1,19 @@
 "use client";
 
-// Code editor + submit for one level. When the level has challengeTests, the
-// player can run them, and submit runs them first to compute isPassed.
+// Code editor + submit for one level. Passing all challenge tests saves the
+// completion immediately; submit also saves attempts that do not pass.
 // Behavior: docs/specs/levels/coding-challenge.md
 import { useEffect, useMemo, useState } from "react";
-import { ChallengeTests, type ChallengeTestsInput, type RunResult } from "@project/domain/challenge";
+import {
+  ChallengeLanguageSchema,
+  ChallengeTests,
+  type ChallengeLanguage,
+  type ChallengeTestsInput,
+  type RunResult,
+} from "@project/domain/challenge";
 import { CodeEditor } from "@/components/CodeEditor";
 import { TestResults } from "@/components/TestResults";
+import { playSuccessChime, prepareSuccessChime } from "@/lib/chime";
 import { runInWorker } from "@/lib/run-in-worker";
 
 type FormStatus = "idle" | "running" | "submitting" | "error";
@@ -18,7 +25,7 @@ interface SubmissionFormProps {
   levelId: string;
   challenge?: string;
   starterCode: string | null;
-  onTestsPassedChange?: (passed: boolean) => void;
+  onSubmissionSaved?: (passed: boolean) => void;
   /** Raw JSON from the API; validated here before anything runs. */
   challengeTests: unknown;
 }
@@ -27,15 +34,20 @@ export function SubmissionForm({
   levelId,
   challenge,
   starterCode,
-  onTestsPassedChange,
+  onSubmissionSaved,
   challengeTests,
 }: SubmissionFormProps) {
-  const [codeSubmitted, setCodeSubmitted] = useState(starterCode ?? "");
+  const [javascriptCode, setJavascriptCode] = useState(starterCode ?? "");
+  const [language, setLanguage] = useState<ChallengeLanguage>("javascript");
+  const [pythonCode, setPythonCode] = useState(() =>
+    createPythonStarterCode(starterCode, challengeTests),
+  );
   const [status, setStatus] = useState<FormStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<RunResult | null>(null);
   const [testsRunning, setTestsRunning] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [savedPass, setSavedPass] = useState(false);
   const [assistStatus, setAssistStatus] = useState<AssistStatus>("idle");
   const [assistMode, setAssistMode] = useState<"hint" | "explain" | null>(null);
   const [assistAnswer, setAssistAnswer] = useState<string | null>(null);
@@ -45,8 +57,12 @@ export function SubmissionForm({
   useEffect(() => {
     try {
       setUseLightweightModel(window.localStorage.getItem("storycode.classroom.usePhi4Mini") === "true");
+      const savedLanguage = ChallengeLanguageSchema.safeParse(
+        window.localStorage.getItem("storycode.challenge.language"),
+      );
+      if (savedLanguage.success) setLanguage(savedLanguage.data);
     } catch {
-      // Storage is optional; the in-memory preference still works.
+      // Storage is optional; in-memory preferences still work.
     }
   }, []);
 
@@ -58,8 +74,9 @@ export function SubmissionForm({
   }, [challengeTests]);
   const runnable = tests !== null && tests !== "invalid" ? tests : null;
 
-  const isEmpty = codeSubmitted.trim() === "";
-  const isTooLong = codeSubmitted.length > MAX_CODE_LENGTH;
+  const activeCode = language === "javascript" ? javascriptCode : pythonCode;
+  const isEmpty = activeCode.trim() === "";
+  const isTooLong = activeCode.length > MAX_CODE_LENGTH;
   const isBusy = status === "running" || status === "submitting";
   // Invalid code uses native `disabled`; busy uses aria-disabled so the
   // pressed button keeps focus (a disabled button drops it to <body>).
@@ -67,13 +84,39 @@ export function SubmissionForm({
   const labelId = `code-label-${levelId}`;
 
   function handleChange(next: string) {
-    setCodeSubmitted(next);
+    if (language === "javascript") {
+      setJavascriptCode(next);
+    } else {
+      setPythonCode(next);
+    }
     setResult(null);
-    onTestsPassedChange?.(false);
     setSavedMessage(null);
+    setSavedPass(false);
     setAssistAnswer(null);
     setAssistError(null);
     if (status === "error") setStatus("idle");
+  }
+
+  function handleLanguageChange(value: string) {
+    const parsed = ChallengeLanguageSchema.safeParse(value);
+    if (!parsed.success) {
+      setStatus("error");
+      setErrorMessage("Please select a supported programming language.");
+      return;
+    }
+
+    setLanguage(parsed.data);
+    setResult(null);
+    setSavedMessage(null);
+    setSavedPass(false);
+    setAssistAnswer(null);
+    setAssistError(null);
+    if (status === "error") setStatus("idle");
+    try {
+      window.localStorage.setItem("storycode.challenge.language", parsed.data);
+    } catch {
+      // Storage is optional; the in-memory preference still works.
+    }
   }
 
   async function handleAssist(mode: "hint" | "explain") {
@@ -100,8 +143,9 @@ export function SubmissionForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode,
+          language,
           challenge: challenge ?? "Explain this coding challenge.",
-          code: codeSubmitted,
+          code: activeCode,
           results,
           useLightweightModel,
         }),
@@ -118,20 +162,64 @@ export function SubmissionForm({
 
   async function handleRun() {
     if (!runnable || isEmpty || isBusy) return;
+    prepareSuccessChime();
     setStatus("running");
     setSavedMessage(null);
+    setErrorMessage(null);
     setTestsRunning(true);
-    const run = await runInWorker(codeSubmitted, runnable);
+    const run = await runInWorker(activeCode, runnable, language);
     setResult(run);
-    onTestsPassedChange?.(run.passed);
     setTestsRunning(false);
-    setStatus("idle");
+    if (run.passed) playSuccessChime();
+    if (!run.passed) {
+      setStatus("idle");
+      return;
+    }
+
+    if (savedPass) {
+      setSavedMessage("Level completed — your progress is already saved.");
+      setStatus("idle");
+      return;
+    }
+
+    setStatus("submitting");
+    try {
+      await saveSubmission(activeCode, true);
+      setSavedPass(true);
+      setSavedMessage("Level completed — your progress is saved.");
+      setStatus("idle");
+    } catch (error) {
+      setStatus("error");
+      setErrorMessage(
+        error instanceof Error ? error.message : "Unable to save your progress",
+      );
+    }
+  }
+
+  async function saveSubmission(code: string, isPassed: boolean) {
+    let response: Response;
+    try {
+      response = await fetch("/api/submissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ levelId, codeSubmitted: code, isPassed }),
+      });
+    } catch {
+      throw new Error("Network request failed, please check your connection");
+    }
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(data?.error?.message || "Failed to save your progress");
+    }
+    onSubmissionSaved?.(isPassed);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (isSubmitDisabled) return;
 
+    prepareSuccessChime();
     setStatus("submitting");
     setErrorMessage(null);
     setSavedMessage(null);
@@ -139,29 +227,22 @@ export function SubmissionForm({
     let isPassed = false;
     if (runnable) {
       setTestsRunning(true);
-      const run = await runInWorker(codeSubmitted, runnable);
+      const run = await runInWorker(activeCode, runnable, language);
       setResult(run);
-      onTestsPassedChange?.(run.passed);
       setTestsRunning(false);
       isPassed = run.passed;
+      if (isPassed) playSuccessChime();
+    }
+
+    if (isPassed && savedPass) {
+      setStatus("idle");
+      setSavedMessage("Level completed — your progress is already saved.");
+      return;
     }
 
     try {
-      let res: Response;
-      try {
-        res = await fetch("/api/submissions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ levelId, codeSubmitted, isPassed }),
-        });
-      } catch {
-        // fetch rejects only when the network fails; its message is browser-specific.
-        throw new Error("Network request failed, please check your connection");
-      }
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(data?.error?.message || "Failed to submit code, please try again");
-      }
+      await saveSubmission(activeCode, isPassed);
+      if (isPassed) setSavedPass(true);
       setStatus("idle");
       setSavedMessage(
         runnable
@@ -181,13 +262,34 @@ export function SubmissionForm({
   return (
     <form onSubmit={handleSubmit} className="mt-4 space-y-3 rounded-md border border-neutral-200 bg-neutral-50 p-4">
       <div>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <label htmlFor={`language-${levelId}`} className="text-xs font-semibold uppercase text-neutral-500">
+            Language
+          </label>
+          <select
+            id={`language-${levelId}`}
+            value={language}
+            onChange={(event) => handleLanguageChange(event.currentTarget.value)}
+            disabled={isBusy}
+            className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-800"
+          >
+            <option value="javascript">JavaScript</option>
+            <option value="python">Python</option>
+          </select>
+        </div>
         <p id={labelId} className="mb-1 block text-xs font-semibold uppercase text-neutral-500">
           Your Solution
         </p>
-        <CodeEditor value={codeSubmitted} onChange={handleChange} disabled={isBusy} labelledBy={labelId} />
+        <CodeEditor
+          value={activeCode}
+          onChange={handleChange}
+          language={language}
+          disabled={isBusy}
+          labelledBy={labelId}
+        />
         {isTooLong && (
           <p className="mt-1 text-xs text-red-700">
-            Code length exceeds 10,000 characters limit ({codeSubmitted.length}/{MAX_CODE_LENGTH})
+            Code length exceeds 10,000 characters limit ({activeCode.length}/{MAX_CODE_LENGTH})
           </p>
         )}
       </div>
@@ -285,7 +387,7 @@ export function SubmissionForm({
                 </div>
               </div>
               {(assistAnswer || assistError) && (
-                <p role="status" className="mt-2 whitespace-pre-wrap text-sm leading-6 text-neutral-700">
+                <p role="status" className="mt-2 whitespace-pre-wrap text-sm leading-[var(--app-line-height)] text-neutral-700">
                   {assistAnswer ?? assistError}
                 </p>
               )}
@@ -295,4 +397,18 @@ export function SubmissionForm({
       )}
     </form>
   );
+}
+
+function createPythonStarterCode(
+  starterCode: string | null,
+  challengeTests: unknown,
+): string {
+  const parsed = ChallengeTests.safeParse(challengeTests);
+  if (!parsed.success) return "";
+
+  const signature = starterCode?.match(
+    /^function\s+[A-Za-z_$][\w$]*\s*\(([^)]*)\)/m,
+  );
+  const parameters = signature?.[1]?.trim() || "*args";
+  return `def ${parsed.data.functionName}(${parameters}):\n    # your code here\n    pass\n`;
 }

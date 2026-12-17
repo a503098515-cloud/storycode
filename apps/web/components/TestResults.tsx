@@ -28,7 +28,7 @@ export function TestResults({ running, result, functionName }: TestResultsProps)
       {result && !running && (
         <ul className="space-y-2 rounded-lg border border-neutral-200 bg-white p-3">
           {result.cases.map((c, i) => (
-            <li key={i} className="font-mono text-xs leading-5">
+            <li key={i} className="font-mono text-xs leading-[var(--app-line-height)]">
               <span aria-hidden="true" className={c.passed ? "text-green-700" : "text-red-700"}>
                 {c.passed ? "✓" : "✗"}
               </span>{" "}

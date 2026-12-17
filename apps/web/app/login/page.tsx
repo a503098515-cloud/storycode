@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import { AppearanceSettings } from "@/components/AppearanceSettings";
 import { StoryCodeLogo } from "@/components/StoryCodeLogo";
 
 export default function LoginPage() {
@@ -45,7 +46,10 @@ export default function LoginPage() {
   return (
     <main className="space-y-8">
       <header>
-        <StoryCodeLogo className="mb-4 inline-block text-3xl font-bold text-neutral-900" />
+        <div className="mb-4 flex items-start justify-between gap-4">
+          <StoryCodeLogo className="inline-block text-3xl font-bold text-neutral-900" />
+          <AppearanceSettings />
+        </div>
         <Image
           src="/images/forest.jpg"
           alt="Sunlight filtering through a storybook forest"

@@ -4,6 +4,9 @@ import { z } from "zod";
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
+export const ChallengeLanguageSchema = z.enum(["javascript", "python"]);
+export type ChallengeLanguage = z.infer<typeof ChallengeLanguageSchema>;
+
 const JsonValue: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(JsonValue), z.record(JsonValue)]),
 );

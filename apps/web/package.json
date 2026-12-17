@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --turbopack",
-    "build": "node scripts/prepare-prisma-runtime.mjs && next build",
+    "dev": "node scripts/prepare-python-runtime.mjs && next dev --turbopack",
+    "build": "node scripts/prepare-prisma-runtime.mjs && node scripts/prepare-python-runtime.mjs && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf .next",
@@ -13,8 +13,11 @@
   },
   "dependencies": {
     "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@electric-sql/pglite": "^0.5.4",
+    "@lezer/highlight": "^1.2.5",
     "@prisma/adapter-pg": "6.19.3",
     "@prisma/client": "6.19.3",
     "@project/auth": "workspace:*",
@@ -27,6 +30,7 @@
     "openai": "^7.69.0",
     "pg": "^8.13.0",
     "pglite-prisma-adapter": "0.6.1",
+    "pyodide": "314.0.8",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

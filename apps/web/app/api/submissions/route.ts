@@ -58,6 +58,14 @@ export async function POST(req: Request) {
     const submission = await createSubmission(userId, parsed.data);
     return Response.json({ submission }, { status: 201 });
   } catch (err) {
+    const code = err instanceof Error && "code" in err ? err.code : undefined;
+    if (code === "LEVEL_NOT_FOUND" || code === "LEVEL_LOCKED") {
+      return Response.json(
+        { error: { code: "NOT_FOUND", message: "Level not found" } },
+        { status: 404 }
+      );
+    }
+
     log.error({ err, userId }, "Failed to create submission");
     // Keep database details in the log, not in the response.
     return Response.json(

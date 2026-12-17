@@ -1,5 +1,5 @@
 import { currentUserId } from "@project/auth";
-import { getLevel, LevelIdParam } from "@project/domain";
+import { getLevelForUser, LevelIdParam } from "@project/domain";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export async function GET(
 
   try {
    
-    const level = await getLevel(parsed.data.levelId);
+    const level = await getLevelForUser(userId, parsed.data.levelId);
     if (!level) {
       return Response.json(
         { error: { code: "NOT_FOUND", message: "Level not found" } },

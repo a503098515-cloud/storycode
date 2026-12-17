@@ -58,6 +58,7 @@ model Level {
   // Shape validated by ChallengeTests (packages/domain); null = no tests.
   starterCode     String?
   challengeTests  Json?
+  difficulty      String       @default("easy")
   order           Int          @unique
   submissions     Submission[]
   createdAt       DateTime     @default(now())
